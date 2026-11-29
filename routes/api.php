@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\StockController;
@@ -13,6 +14,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
+Route::get('/categories', [CategoryController::class, 'index']);
 
 // ---- Wajib login ----
 Route::middleware('auth:sanctum')->group(function () {
@@ -42,6 +44,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{product}', [ProductController::class, 'update']);
         Route::delete('/products/{product}', [ProductController::class, 'destroy']);
+
+        Route::post('/owner/categories', [CategoryController::class, 'store']);
+        Route::put('/owner/categories/{category}', [CategoryController::class, 'update']);
+        Route::delete('/owner/categories/{category}', [CategoryController::class, 'destroy']);
 
         Route::get('/finance/summary', [TransactionController::class, 'summary']);
         Route::get('/finance/transactions', [TransactionController::class, 'index']);
