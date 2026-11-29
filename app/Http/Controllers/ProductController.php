@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class ProductController extends Controller
 {
@@ -83,9 +84,48 @@ class ProductController extends Controller
 
     public function destroy(Product $product)
     {
+        if ($product->image_path) {
+            Storage::disk('public')->delete($product->image_path);
+        }
+
         $product->delete();
 
         return response()->json(['success' => true, 'message' => 'Produk dihapus.']);
+    }
+
+    public function uploadImage(Request $request, Product $product)
+    {
+        $request->validate([
+            'image' => 'required|file|mimes:jpg,jpeg,png,webp|max:10240',
+        ]);
+
+        if ($product->image_path) {
+            Storage::disk('public')->delete($product->image_path);
+        }
+
+        $path = $request->file('image')->store('products', 'public');
+        $product->update(['image_path' => $path]);
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'id'         => $product->id,
+                'image_path' => $product->image_path,
+            ],
+        ]);
+    }
+
+    public function destroyImage(Product $product)
+    {
+        if ($product->image_path) {
+            Storage::disk('public')->delete($product->image_path);
+            $product->update(['image_path' => null]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Gambar produk berhasil dihapus',
+        ]);
     }
 
     private function mapLegacyCategory(Request $request): void

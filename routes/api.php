@@ -44,6 +44,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{product}', [ProductController::class, 'update']);
         Route::delete('/products/{product}', [ProductController::class, 'destroy']);
+        Route::post('/owner/products/{product}/image', [ProductController::class, 'uploadImage']);
+        Route::delete('/owner/products/{product}/image', [ProductController::class, 'destroyImage']);
 
         Route::post('/owner/categories', [CategoryController::class, 'store']);
         Route::put('/owner/categories/{category}', [CategoryController::class, 'update']);
