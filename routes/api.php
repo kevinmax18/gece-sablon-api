@@ -7,6 +7,8 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\WelcomeSlideController;
+use App\Http\Controllers\WorkshopContactController;
 use Illuminate\Support\Facades\Route;
 
 // ---- Publik (tamu boleh melihat katalog) ----
@@ -15,6 +17,8 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
 Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/workshop-contact', [WorkshopContactController::class, 'show']);
+Route::get('/welcome-slides', [WelcomeSlideController::class, 'index']);
 
 // ---- Wajib login ----
 Route::middleware('auth:sanctum')->group(function () {
@@ -36,6 +40,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/stock', [StockController::class, 'store']);
         Route::put('/stock/{id}', [StockController::class, 'update']);
         Route::delete('/stock/{id}', [StockController::class, 'destroy']);
+
+        Route::put('/staff/workshop-contact', [WorkshopContactController::class, 'update']);
+
+        Route::get('/staff/welcome-slides', [WelcomeSlideController::class, 'staffIndex']);
+        Route::post('/staff/welcome-slides', [WelcomeSlideController::class, 'store']);
+        Route::put('/staff/welcome-slides/reorder', [WelcomeSlideController::class, 'reorder']);
+        Route::put('/staff/welcome-slides/{welcomeSlide}', [WelcomeSlideController::class, 'update']);
+        Route::delete('/staff/welcome-slides/{welcomeSlide}', [WelcomeSlideController::class, 'destroy']);
     });
 
     // ---- Owner saja (keuangan, produk, akun admin) ----
