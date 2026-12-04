@@ -73,10 +73,12 @@ order_items, production_stages, activity_logs, stock_items, transactions, person
 - users: id, nama, email, password, no_hp, role (owner/admin/customer), aktif
   Tambahan Tahap 7: avatar_path, two_factor_enabled, two_factor_secret (terenkripsi), two_factor_recovery_codes
   (di-hash), email_verified_at (hanya jika email asli dipakai).
-- categories: id, nama (BARU; products.category yang masih enum diganti category_id, data lama dimigrasi:
-  kaos_custom -> Kaos Custom, kaos_oversize -> Kaos Oversize, baju_polo -> Baju Polo)
+- categories: id, nama, catatan_ukuran (opsional, maks 120 karakter)
+- category_colors: id, category_id, nama (2-40, unik per kategori case-insensitive), hex (#RRGGBB)
+- category_sizes: id, category_id, label (S..5XL), lebar_badan, panjang_badan, lengan_pendek (opsional), lengan_panjang (opsional), lebar_bawah (opsional)
 - products: id, nama, deskripsi, harga_dasar, gambar (image_path), category_id, bahan (teks ringkasan, tidak memengaruhi harga), aktif
-- product_variants: warna, ukuran, tambahan harga
+- product_colors: product_id, category_color_id (salinan pilihan warna dari kategori)
+- product_sizes: product_id, category_size_id, extra_price (tambahan harga per ukuran)
 - product_materials: product_id, nama, tambahan_harga, is_default
 - orders: id, pelanggan, status, total_harga, catatan, file_desain, dibuat_oleh (pelanggan atau admin untuk pesanan manual), selesai_pada
 - order_items: pesanan, produk, bahan (salinan nama), warna, ukuran, jumlah, harga
@@ -287,3 +289,25 @@ Edit profil (semua peran yang login):
 - Lupa kata sandi: tautan atur ulang dikirim ke email terdaftar, berlaku terbatas, sekali pakai. Butuh email asli
   (SMTP) di server.
 - Email asli: verifikasi email saat register. Sampai tahap ini selesai, email diperlakukan sebagai ID masuk biasa.
+
+## Aturan Tahap 9: warna dan ukuran per kategori, panduan ukuran, pemilih warna
+1. Warna dan ukuran dimiliki KATEGORI, bukan produk. Produk memilih sebagian warna dan ukuran dari kategorinya.
+   Tambahan harga per ukuran dan pilihan bahan tetap diatur per produk.
+2. CategoryColor: id, nama (2-40 karakter, unik per kategori tanpa membedakan huruf besar-kecil), kode `#RRGGBB`
+   (dinormalisasi memakai aturan kode warna yang sudah ada).
+3. CategorySize: id, label (`S`, `M`, `L`, `XL`, `2XL`, `3XL`, `4XL`, `5XL`, `XXL`, `XXXL`; huruf besar; unik per
+   kategori), `lebarBadan` dan `panjangBadan` (wajib), `lenganPendek`, `lenganPanjang`, `lebarBawah` (opsional);
+   semuanya dalam cm, bilangan bulat 10-200. Urutan tampil: `S < M < L < XL < 2XL = XXL < 3XL = XXXL < 4XL < 5XL`.
+   Kolom yang kosong pada semua ukuran sebuah kategori tidak ditampilkan di tabel panduan ukuran.
+4. Category menambah `catatanUkuran` (opsional, maks 120 karakter, contoh: toleransi kesalahan ±1 cm).
+5. Produk: minimal 1 warna dan 1 ukuran, semuanya milik kategori produk tersebut; repository dan server menolak yang
+   bukan milik kategorinya. Mengganti kategori produk berarti warna dan ukuran dipilih ulang. Pada produk baru, semua
+   warna dan ukuran kategori terpilih sejak awal (owner tinggal mengurangi), dan tambahan harga ukuran default 0.
+6. Menghapus warna atau ukuran kategori yang masih dipakai produk DITOLAK dengan pesan yang menyebut jumlah produk.
+   Pesanan lama tidak berubah (tetap menyimpan salinan data).
+7. Hanya OWNER yang dapat mengelola warna, ukuran, dan catatan ukuran kategori (diperiksa di navigasi dan
+   repository/server). Semua peran dan tamu tanpa token dapat membaca katalog kategori, warna, dan ukuran.
+8. `ColorFamily`: fungsi murni berbasis HSL yang mengelompokkan warna (`Merah`, `Pink`, `Oranye`, `Kuning`, `Hijau`,
+   `Biru`, `Ungu`, `Cokelat`, `Netral`) hanya untuk menata tampilan; tidak disimpan di data.
+9. Data supplier hanya memiliki "lebar badan" (diukur datar), bukan lingkar dada. Tampilkan "Lebar Badan" persis
+   seperti itu; jangan menghitung lingkar dada.

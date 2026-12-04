@@ -12,13 +12,13 @@ use Illuminate\Support\Facades\DB;
 class OrderController extends Controller
 {
     private const STATUSES = ['DITERIMA', 'SEDANG_DIPROSES', 'CETAK_DTF', 'PRESSING', 'SIAP_DIAMBIL', 'SELESAI', 'DIBATALKAN'];
-    private const STAGES   = ['DESAIN_MOCKUP', 'PENGADAAN_BAJU', 'CETAK_DTF_MATERIAL', 'PENYABLONAN', 'PEMERIKSAAN_QC'];
+    private const STAGES   = Order::PRODUCTION_STAGES;
 
     /** Pelanggan: pesanan miliknya. Admin/Owner: semua pesanan (filter ?status=). */
     public function index(Request $request)
     {
         $user = $request->user();
-        $q = Order::with('items')->orderByDesc('created_at');
+        $q = Order::with(['items', 'stages'])->orderByDesc('created_at');
 
         if ($user->role === 'customer') {
             $q->where('user_id', $user->id);
@@ -199,10 +199,9 @@ class OrderController extends Controller
             $order->production_updated_at = now();
             $order->production_updated_by = $request->user()->id;
 
-            // Pemetaan tahapan internal -> status pelanggan (docs/spesifikasi.md).
-            // Status SIAP_DIAMBIL tidak diturunkan otomatis.
-            if (in_array($order->status, ['DITERIMA', 'SEDANG_DIPROSES', 'CETAK_DTF', 'PRESSING'], true)) {
-                $order->status = $this->deriveStatus($order);
+            // Pemetaan tahapan aktif (segar dari DB setelah semua baris tahapan tersimpan) -> status pelanggan.
+            if (in_array($order->status, Order::ACTIVE_PRODUCTION_STATUSES, true)) {
+                $order->status = $order->deriveProductionStatus();
             }
             $order->save();
 
@@ -210,17 +209,6 @@ class OrderController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => 'Tahapan disimpan.', 'data' => $order->fresh()->load('stages')]);
-    }
-
-    private function deriveStatus(Order $order): string
-    {
-        $done = $order->stages()->where('is_done', 1)->pluck('stage')->all();
-
-        if (in_array('PENYABLONAN', $done, true) || in_array('PEMERIKSAAN_QC', $done, true)) return 'PRESSING';
-        if (in_array('CETAK_DTF_MATERIAL', $done, true)) return 'CETAK_DTF';
-        if (in_array('DESAIN_MOCKUP', $done, true) || in_array('PENGADAAN_BAJU', $done, true)) return 'SEDANG_DIPROSES';
-
-        return 'DITERIMA';
     }
 
     private function log(Order $order, string $actor, string $action): void

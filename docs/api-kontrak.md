@@ -303,3 +303,190 @@ Dokumen ini mendefinisikan kontrak REST API dan skema database untuk fitur Tahap
 | `updated_at` | `TIMESTAMP` | Ya | `NULL` | Tidak | |
 
 - **Indeks**: `INDEX idx_welcome_slides_aktif_urutan (aktif, urutan)`.
+
+---
+
+## Kontrak API & Skema Database — Tahap 9 (Warna & Ukuran per Kategori, Panduan Ukuran)
+
+### A. Kategori (`categories`) & Detail Kategori
+
+#### 1. Daftar Kategori (Diperluas)
+- **Metode & Path**: `GET /api/categories`
+- **Peran yang Diizinkan**: Publik (Tamu tanpa token, Customer, Admin, Owner)
+- **Tambahan Field per Item**:
+  - `color_count` (`int`): jumlah warna pada kategori tersebut.
+  - `size_count` (`int`): jumlah ukuran pada kategori tersebut.
+  - `catatan_ukuran` (`string | null`): catatan panduan ukuran kategori (maks 120 karakter).
+- **Contoh Respons `200 OK`**:
+```json
+{
+  "data": [
+    {
+      "id": "1",
+      "nama": "Kaos Custom",
+      "product_count": 5,
+      "color_count": 6,
+      "size_count": 5,
+      "catatan_ukuran": "Toleransi kesalahan ±1 cm"
+    }
+  ]
+}
+```
+
+#### 2. Detail Kategori (BARU)
+- **Metode & Path**: `GET /api/categories/{id}`
+- **Peran yang Diizinkan**: Publik (Tamu tanpa token, Customer, Admin, Owner)
+- **Respons `200 OK`**:
+```json
+{
+  "data": {
+    "id": "1",
+    "nama": "Kaos Custom",
+    "product_count": 5,
+    "catatan_ukuran": "Toleransi kesalahan ±1 cm",
+    "colors": [
+      { "id": "10", "nama": "Hitam", "hex": "#111827" }
+    ],
+    "sizes": [
+      {
+        "id": "20",
+        "label": "M",
+        "lebar_badan": 49,
+        "panjang_badan": 70,
+        "lengan_pendek": 21,
+        "lengan_panjang": null,
+        "lebar_bawah": null
+      }
+    ]
+  }
+}
+```
+- **Kode Error**: `404` (kategori tidak ditemukan).
+
+#### 3. Tambah & Ubah Kategori (Diperluas)
+- **Metode & Path**:
+  - `POST /api/owner/categories`
+  - `PUT /api/owner/categories/{id}`
+- **Peran yang Diizinkan**: `OWNER`
+- **Body (`application/json`)**:
+```json
+{
+  "nama": "Kaos Custom",
+  "catatan_ukuran": "Toleransi kesalahan ±1 cm"
+}
+```
+- **Validasi**: `catatan_ukuran` opsional (`nullable`, maks 120 karakter).
+- **[PERLU KONFIRMASI]**: Apakah mengirim `"catatan_ukuran": null` atau string kosong `""` pada `PUT` akan menghapus catatan ukuran yang sebelumnya terisi?
+
+---
+
+### B. Warna Kategori (`category_colors`)
+
+#### 1. Tambah Warna Kategori
+- **Metode & Path**: `POST /api/owner/categories/{id}/colors`
+- **Peran yang Diizinkan**: `OWNER`
+- **Body**: `{ "nama": "Merah Marun", "hex": "#800000" }`
+- **Validasi**: `nama` wajib (2–40 karakter, unik per kategori case-insensitive), `hex` wajib format `#RRGGBB`.
+- **Respons `201 Created`**: `{ "data": { "id": "11", "nama": "Merah Marun", "hex": "#800000" } }`
+- **Kode Error**: `401`, `403`, `404`, `422` (validasi per kolom: `nama`, `hex`).
+
+#### 2. Ubah Warna Kategori
+- **Metode & Path**: `PUT /api/owner/categories/{id}/colors/{colorId}`
+- **Peran yang Diizinkan**: `OWNER`
+- **Body**: `{ "nama": "Merah Marun", "hex": "#800000" }`
+- **Respons `200 OK`**: `{ "data": { "id": "11", "nama": "Merah Marun", "hex": "#800000" } }`
+- **Kode Error**: `401`, `403`, `404`, `422`.
+
+#### 3. Hapus Warna Kategori
+- **Metode & Path**: `DELETE /api/owner/categories/{id}/colors/{colorId}`
+- **Peran yang Diizinkan**: `OWNER`
+- **Aturan**: Ditolak jika masih dipakai oleh produk mana pun. Pesanan lama tidak terpengaruh.
+- **Respons `200 OK`**: `{ "message": "Warna kategori berhasil dihapus" }`
+- **Kode Error**:
+  - `401`, `403`, `404`
+  - `409 Conflict` (`CATEGORY_COLOR_IN_USE`):
+    ```json
+    {
+      "message": "Warna tidak dapat dihapus karena masih digunakan oleh 3 produk.",
+      "code": "CATEGORY_COLOR_IN_USE",
+      "product_count": 3
+    }
+    ```
+
+---
+
+### C. Ukuran Kategori (`category_sizes`)
+
+#### 1. Tambah Ukuran Kategori
+- **Metode & Path**: `POST /api/owner/categories/{id}/sizes`
+- **Peran yang Diizinkan**: `OWNER`
+- **Body**:
+```json
+{
+  "label": "M",
+  "lebar_badan": 49,
+  "panjang_badan": 70,
+  "lengan_pendek": 21,
+  "lengan_panjang": null,
+  "lebar_bawah": null
+}
+```
+- **Validasi**:
+  - `label`: wajib, salah satu dari `S, M, L, XL, 2XL, 3XL, 4XL, 5XL, XXL, XXXL` (huruf besar), unik per kategori.
+  - `lebar_badan`, `panjang_badan`: wajib, integer 10–200 (cm).
+  - `lengan_pendek`, `lengan_panjang`, `lebar_bawah`: opsional (`nullable`), integer 10–200 (cm).
+- **Respons `201 Created`**: `{ "data": { "id": "20", "label": "M", "lebar_badan": 49, "panjang_badan": 70, "lengan_pendek": 21, "lengan_panjang": null, "lebar_bawah": null } }`
+- **Kode Error**: `401`, `403`, `404`, `422` (error per kolom: `label`, `lebar_badan`, `panjang_badan`, `lengan_pendek`, `lengan_panjang`, `lebar_bawah`).
+
+#### 2. Ubah Ukuran Kategori
+- **Metode & Path**: `PUT /api/owner/categories/{id}/sizes/{sizeId}`
+- **Peran yang Diizinkan**: `OWNER`
+- **Body & Validasi**: sama seperti Tambah Ukuran Kategori (unik `label` kecuali dirinya sendiri).
+- **Respons `200 OK`**: `{ "data": { ... } }`
+- **Kode Error**: `401`, `403`, `404`, `422`.
+
+#### 3. Hapus Ukuran Kategori
+- **Metode & Path**: `DELETE /api/owner/categories/{id}/sizes/{sizeId}`
+- **Peran yang Diizinkan**: `OWNER`
+- **Aturan**: Ditolak jika masih dipakai oleh produk mana pun. Pesanan lama tidak terpengaruh.
+- **Respons `200 OK`**: `{ "message": "Ukuran kategori berhasil dihapus" }`
+- **Kode Error**:
+  - `401`, `403`, `404`
+  - `409 Conflict` (`CATEGORY_SIZE_IN_USE`):
+    ```json
+    {
+      "message": "Ukuran tidak dapat dihapus karena masih digunakan oleh 2 produk.",
+      "code": "CATEGORY_SIZE_IN_USE",
+      "product_count": 2
+    }
+    ```
+
+---
+
+### D. Produk & Pemesanan (Diperluas)
+
+#### 1. Respons Produk (`GET /api/products`, `GET /api/products/{id}`, `GET /api/owner/products`, `POST /api/owner/products`, `PUT /api/owner/products/{id}`)
+- `colors`: `[{ "id": "10", "nama": "Hitam", "hex": "#111827" }]` (`id` = `category_colors.id`)
+- `sizes`: `[{ "id": "20", "label": "M", "extra_price": 0, "lebar_badan": 49, "panjang_badan": 70, "lengan_pendek": 21, "lengan_panjang": null, "lebar_bawah": null }]` (`id` = `category_sizes.id`)
+- Kategori produk juga menyertakan `catatan_ukuran` (atau di objek `category` pada respons produk).
+- **[PERLU KONFIRMASI]**: Pada respons produk (`GET /api/products/{id}`), apakah `catatan_ukuran` diletakkan di `category.catatan_ukuran` atau langsung di root produk?
+
+#### 2. Request Tambah/Ubah Produk (`POST /api/owner/products`, `PUT /api/owner/products/{id}`)
+- Menggantikan `colors` dan `sizes` bebas lama dengan:
+  - `color_ids`: `["10", "11"]` (minimal 1, semua harus milik `category_id` produk).
+  - `sizes`: `[{ "size_id": "20", "extra_price": 0 }]` (minimal 1, semua `size_id` harus milik `category_id` produk, `extra_price >= 0`).
+- **Kode Error**: `422` jika kosong atau ada `color_id`/`size_id` yang bukan milik `category_id` produk.
+
+#### 3. Pemesanan (`POST /api/orders`, `POST /api/staff/orders`)
+- `color_id` dan `size_id` pada item pesanan harus milik produk yang dipesan (aturan lama tetap berlaku).
+- `order_items` tetap menyimpan salinan `nama_produk`, `bahan`, `warna`, `ukuran`, `jumlah`, `harga_satuan`.
+
+---
+
+### E. Catatan Migrasi Database (Backend)
+1. Tambah kolom `catatan_ukuran` (`VARCHAR(120) NULL`) pada tabel `categories`.
+2. Buat tabel `category_colors` (`id`, `category_id`, `nama`, `hex`, `created_at`, `updated_at`) dengan unique index `(category_id, nama)`.
+3. Buat tabel `category_sizes` (`id`, `category_id`, `label`, `lebar_badan`, `panjang_badan`, `lengan_pendek`, `lengan_panjang`, `lebar_bawah`, `created_at`, `updated_at`) dengan unique index `(category_id, label)`.
+4. Migrasi data: untuk tiap kategori, buat entri di `category_colors` dan `category_sizes` dari gabungan warna dan ukuran produk di kategori tersebut (nama/label yang sama digabung menjadi satu entri; pengukuran ukuran lama boleh kosong/default sampai diisi owner, atau `[PERLU KONFIRMASI]` nilai sementara `lebar_badan`/`panjang_badan` saat migrasi awal karena kolom wajib).
+5. Hubungkan `product_colors` dan `product_sizes` ke `category_color_id` dan `category_size_id`.
+6. Pesanan lama (`order_items`) tidak diubah.
