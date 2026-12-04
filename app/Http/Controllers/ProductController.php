@@ -3,17 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\CategoryColor;
+use App\Models\CategorySize;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 
 class ProductController extends Controller
 {
+    private const RELATIONS = [
+        'kategori',
+        'materials',
+        'colors.categoryColor',
+        'sizes.categorySize',
+    ];
+
     /** Publik: katalog untuk tamu dan pelanggan (hanya produk aktif). */
     public function index(Request $request)
     {
-        $q = Product::with(['kategori', 'materials', 'colors', 'sizes'])->where('is_active', true);
+        $q = Product::with(self::RELATIONS)->where('is_active', true);
 
         if ($request->filled('category_id')) {
             $q->where('category_id', $request->query('category_id'));
@@ -34,7 +44,7 @@ class ProductController extends Controller
 
     public function show(Product $product)
     {
-        return response()->json(['success' => true, 'data' => $product->load(['kategori', 'materials', 'colors', 'sizes'])]);
+        return response()->json(['success' => true, 'data' => $product->load(self::RELATIONS)]);
     }
 
     /** Owner: semua produk termasuk yang nonaktif. */
@@ -42,18 +52,18 @@ class ProductController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data'    => Product::with(['kategori', 'materials', 'colors', 'sizes'])->orderBy('name')->get(),
+            'data'    => Product::with(self::RELATIONS)->orderBy('name')->get(),
         ]);
     }
 
     public function store(Request $request)
     {
         $this->mapLegacyCategory($request);
-        $data = $request->validate($this->rules());
+        $data = $this->validateProduct($request);
 
         $product = DB::transaction(function () use ($data) {
             $product = Product::create($this->productFields($data));
-            $this->syncChildren($product, $data);
+            $this->syncChildren($product, $data, (int) $data['category_id']);
 
             return $product;
         });
@@ -61,24 +71,26 @@ class ProductController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Produk dibuat.',
-            'data'    => $product->load(['kategori', 'materials', 'colors', 'sizes']),
+            'data'    => $product->load(self::RELATIONS),
         ], 201);
     }
 
     public function update(Request $request, Product $product)
     {
         $this->mapLegacyCategory($request);
-        $data = $request->validate($this->rules(true));
+        $data = $this->validateProduct($request, $product);
 
-        DB::transaction(function () use ($product, $data) {
+        $targetCategoryId = (int) ($data['category_id'] ?? $product->category_id);
+
+        DB::transaction(function () use ($product, $data, $targetCategoryId) {
             $product->update($this->productFields($data));
-            $this->syncChildren($product, $data);
+            $this->syncChildren($product, $data, $targetCategoryId);
         });
 
         return response()->json([
             'success' => true,
             'message' => 'Produk diperbarui.',
-            'data'    => $product->fresh()->load(['kategori', 'materials', 'colors', 'sizes']),
+            'data'    => $product->fresh()->load(self::RELATIONS),
         ]);
     }
 
@@ -143,28 +155,76 @@ class ProductController extends Controller
             ->value('id');
     }
 
-    private function rules(bool $partial = false): array
+    private function validateProduct(Request $request, ?Product $product = null): array
     {
-        $req = $partial ? 'sometimes|required' : 'required';
+        $partial = $product !== null;
+        $req     = $partial ? 'sometimes|required' : 'required';
 
-        return [
-            'name'                  => $req.'|string|max:120',
-            'category_id'           => $req.'|integer|exists:categories,id',
-            'material'              => 'nullable|string|max:150',
-            'description'           => 'nullable|string',
-            'base_price'            => $req.'|integer|min:0',
-            'is_active'             => 'sometimes|boolean',
-            'materials'             => 'sometimes|array',
-            'materials.*.name'      => 'required|string|max:80',
+        $validator = Validator::make($request->all(), [
+            'name'                    => $req.'|string|max:120',
+            'category_id'             => $req.'|integer|exists:categories,id',
+            'material'                => 'nullable|string|max:150',
+            'description'             => 'nullable|string',
+            'base_price'              => $req.'|integer|min:0',
+            'is_active'               => 'sometimes|boolean',
+            'materials'               => 'sometimes|array',
+            'materials.*.name'        => 'required|string|max:80',
             'materials.*.extra_price' => 'nullable|integer|min:0',
             'materials.*.is_default'  => 'nullable|boolean',
-            'colors'                => 'sometimes|array',
-            'colors.*.name'         => 'required|string|max:50',
-            'colors.*.hex'          => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-            'sizes'                 => 'sometimes|array',
-            'sizes.*.label'         => 'required|string|max:10',
-            'sizes.*.extra_price'   => 'nullable|integer|min:0',
-        ];
+            'color_ids'               => $req.'|array|min:1',
+            'color_ids.*'             => 'required|integer|distinct',
+            'sizes'                   => $req.'|array|min:1',
+            'sizes.*.size_id'         => 'required|integer|distinct',
+            'sizes.*.extra_price'     => 'nullable|integer|min:0|max:10000000',
+        ]);
+
+        $validator->after(function ($v) use ($request, $product) {
+            $targetCategoryId = (int) ($request->input('category_id') ?? $product?->category_id ?? 0);
+            $categoryChanged  = $product !== null
+                && $request->filled('category_id')
+                && (int) $request->input('category_id') !== (int) $product->category_id;
+
+            if ($categoryChanged) {
+                if (! $request->has('color_ids')) {
+                    $v->errors()->add('color_ids', 'Warna wajib dipilih ulang saat mengganti kategori produk.');
+                }
+                if (! $request->has('sizes')) {
+                    $v->errors()->add('sizes', 'Ukuran wajib dipilih ulang saat mengganti kategori produk.');
+                }
+            }
+
+            if ($targetCategoryId <= 0 || ! Category::where('id', $targetCategoryId)->exists()) {
+                return;
+            }
+
+            $colorIds = $request->input('color_ids');
+            if (is_array($colorIds) && count($colorIds) > 0 && ! $v->errors()->has('color_ids.*')) {
+                $uniqueColorIds = array_values(array_unique(array_map('intval', $colorIds)));
+                $matchedColors  = CategoryColor::where('category_id', $targetCategoryId)
+                    ->whereIn('id', $uniqueColorIds)
+                    ->count();
+
+                if ($matchedColors !== count($uniqueColorIds)) {
+                    $v->errors()->add('color_ids', 'Semua warna harus milik kategori produk yang dipilih.');
+                }
+            }
+
+            $sizes = $request->input('sizes');
+            if (is_array($sizes) && count($sizes) > 0 && ! $v->errors()->has('sizes.*.size_id')) {
+                $sizeIds = collect($sizes)->pluck('size_id')->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->unique()->values()->all();
+                if (count($sizeIds) > 0) {
+                    $matchedSizes = CategorySize::where('category_id', $targetCategoryId)
+                        ->whereIn('id', $sizeIds)
+                        ->count();
+
+                    if ($matchedSizes !== count($sizeIds)) {
+                        $v->errors()->add('sizes', 'Semua ukuran harus milik kategori produk yang dipilih.');
+                    }
+                }
+            }
+        });
+
+        return $validator->validate();
     }
 
     private function productFields(array $data): array
@@ -175,7 +235,7 @@ class ProductController extends Controller
     }
 
     /** Anak (bahan, warna, ukuran) hanya diganti bila dikirim. */
-    private function syncChildren(Product $product, array $data): void
+    private function syncChildren(Product $product, array $data, int $targetCategoryId): void
     {
         if (isset($data['materials'])) {
             $product->materials()->delete();
@@ -187,16 +247,43 @@ class ProductController extends Controller
                 ]);
             }
         }
-        if (isset($data['colors'])) {
+
+        if (isset($data['color_ids'])) {
+            $categoryColors = CategoryColor::where('category_id', $targetCategoryId)
+                ->whereIn('id', $data['color_ids'])
+                ->get()
+                ->keyBy('id');
+
             $product->colors()->delete();
-            foreach ($data['colors'] as $c) {
-                $product->colors()->create(['name' => $c['name'], 'hex' => $c['hex']]);
+            foreach ($data['color_ids'] as $colorId) {
+                $cc = $categoryColors->get((int) $colorId);
+                if ($cc) {
+                    $product->colors()->create([
+                        'category_color_id' => $cc->id,
+                        'name'              => $cc->nama,
+                        'hex'               => $cc->hex,
+                    ]);
+                }
             }
         }
+
         if (isset($data['sizes'])) {
+            $sizeIds = collect($data['sizes'])->pluck('size_id')->all();
+            $categorySizes = CategorySize::where('category_id', $targetCategoryId)
+                ->whereIn('id', $sizeIds)
+                ->get()
+                ->keyBy('id');
+
             $product->sizes()->delete();
             foreach ($data['sizes'] as $s) {
-                $product->sizes()->create(['label' => $s['label'], 'extra_price' => $s['extra_price'] ?? 0]);
+                $cs = $categorySizes->get((int) $s['size_id']);
+                if ($cs) {
+                    $product->sizes()->create([
+                        'category_size_id' => $cs->id,
+                        'label'            => $cs->label,
+                        'extra_price'      => (int) ($s['extra_price'] ?? 0),
+                    ]);
+                }
             }
         }
     }

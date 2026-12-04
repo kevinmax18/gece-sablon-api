@@ -10,7 +10,7 @@ class Product extends Model
 
     protected $casts = ['base_price' => 'integer', 'is_active' => 'boolean'];
 
-    protected $appends = ['category', 'category_name'];
+    protected $appends = ['category', 'category_name', 'catatan_ukuran'];
 
     /** Konversi nama kategori menjadi slug lama (mis. "Kaos Custom" -> "kaos_custom"). */
     public static function slugFromNama(string $nama): string
@@ -31,5 +31,29 @@ class Product extends Model
     public function getCategoryNameAttribute(): ?string
     {
         return $this->kategori?->nama;
+    }
+
+    public function getCatatanUkuranAttribute(): ?string
+    {
+        return $this->kategori?->catatan_ukuran;
+    }
+
+    public function toArray(): array
+    {
+        $array = parent::toArray();
+
+        if ($this->relationLoaded('sizes')) {
+            $sorted = $this->sizes->sortBy(function (ProductSize $size) {
+                $label = $size->relationLoaded('categorySize') && $size->categorySize
+                    ? $size->categorySize->label
+                    : (string) $size->label;
+
+                return [CategorySize::sortRank($label), $size->category_size_id ?? $size->id];
+            })->values();
+
+            $array['sizes'] = $sorted->map(fn (ProductSize $s) => $s->toArray())->all();
+        }
+
+        return $array;
     }
 }

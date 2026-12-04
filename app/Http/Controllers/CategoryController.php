@@ -2,15 +2,24 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CategoryRequest;
 use App\Models\Category;
+use App\Models\CategorySize;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CategoryController extends Controller
 {
+    private const COUNT_RELATIONS = [
+        'products as product_count',
+        'colors as color_count',
+        'sizes as size_count',
+    ];
+
     /** Publik: daftar kategori (opsional active_only=true). */
     public function index(Request $request)
     {
-        $q = Category::withCount('products');
+        $q = Category::withCount(self::COUNT_RELATIONS);
 
         if ($request->boolean('active_only')) {
             $q->whereHas('products', fn ($query) => $query->where('is_active', true));
@@ -22,31 +31,51 @@ class CategoryController extends Controller
         ]);
     }
 
-    /** Owner: tambah kategori baru. */
-    public function store(Request $request)
+    /** Publik: detail kategori beserta warna dan ukuran. */
+    public function show(Category $category)
     {
-        $data = $request->validate($this->rules());
+        $category->loadCount(self::COUNT_RELATIONS)->load('colors');
+        $category->setRelation('sizes', CategorySize::sortCollection($category->sizes()->get()));
 
-        $category = Category::create(['nama' => trim($data['nama'])]);
+        return response()->json([
+            'success' => true,
+            'data'    => $category,
+        ]);
+    }
+
+    /** Owner: tambah kategori baru. */
+    public function store(CategoryRequest $request)
+    {
+        $data = $request->validated();
+
+        $category = Category::create([
+            'nama'           => $data['nama'],
+            'catatan_ukuran' => $data['catatan_ukuran'] ?? null,
+        ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Kategori berhasil ditambahkan.',
-            'data'    => $category->loadCount('products'),
+            'data'    => $category->loadCount(self::COUNT_RELATIONS),
         ], 201);
     }
 
-    /** Owner: ubah nama kategori. */
-    public function update(Request $request, Category $category)
+    /** Owner: ubah nama / catatan_ukuran kategori. */
+    public function update(CategoryRequest $request, Category $category)
     {
-        $data = $request->validate($this->rules($category->id));
+        $data = $request->validated();
 
-        $category->update(['nama' => trim($data['nama'])]);
+        $payload = ['nama' => $data['nama']];
+        if ($request->exists('catatan_ukuran')) {
+            $payload['catatan_ukuran'] = $data['catatan_ukuran'] ?? null;
+        }
+
+        $category->update($payload);
 
         return response()->json([
             'success' => true,
             'message' => 'Kategori berhasil diperbarui.',
-            'data'    => $category->fresh()->loadCount('products'),
+            'data'    => $category->fresh()->loadCount(self::COUNT_RELATIONS),
         ]);
     }
 
@@ -64,32 +93,15 @@ class CategoryController extends Controller
             ], 409);
         }
 
-        $category->delete();
+        DB::transaction(function () use ($category) {
+            $category->colors()->delete();
+            $category->sizes()->delete();
+            $category->delete();
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Kategori berhasil dihapus',
         ]);
-    }
-
-    private function rules(?int $ignoreId = null): array
-    {
-        return [
-            'nama' => [
-                'required',
-                'string',
-                'min:2',
-                'max:40',
-                function (string $attribute, mixed $value, \Closure $fail) use ($ignoreId) {
-                    $q = Category::whereRaw('LOWER(nama) = ?', [mb_strtolower(trim((string) $value))]);
-                    if ($ignoreId !== null) {
-                        $q->where('id', '!=', $ignoreId);
-                    }
-                    if ($q->exists()) {
-                        $fail('Nama kategori sudah digunakan.');
-                    }
-                },
-            ],
-        ];
     }
 }

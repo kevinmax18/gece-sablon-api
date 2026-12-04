@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CategoryColorController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CategorySizeController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\StockController;
@@ -17,6 +19,7 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
 Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/categories/{category}', [CategoryController::class, 'show']);
 Route::get('/workshop-contact', [WorkshopContactController::class, 'show']);
 Route::get('/welcome-slides', [WelcomeSlideController::class, 'index']);
 
@@ -33,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ---- Admin dan Owner ----
     Route::middleware('role:admin,owner')->group(function () {
+        Route::post('/staff/orders', [OrderController::class, 'store']);
         Route::put('/orders/{order}/status', [OrderController::class, 'updateStatus']);
         Route::put('/orders/{order}/production', [OrderController::class, 'updateProduction']);
 
@@ -53,6 +57,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // ---- Owner saja (keuangan, produk, akun admin) ----
     Route::middleware('role:owner')->group(function () {
         Route::get('/owner/products', [ProductController::class, 'ownerIndex']);
+        Route::post('/owner/products', [ProductController::class, 'store']);
+        Route::put('/owner/products/{product}', [ProductController::class, 'update']);
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{product}', [ProductController::class, 'update']);
         Route::delete('/products/{product}', [ProductController::class, 'destroy']);
@@ -62,6 +68,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/owner/categories', [CategoryController::class, 'store']);
         Route::put('/owner/categories/{category}', [CategoryController::class, 'update']);
         Route::delete('/owner/categories/{category}', [CategoryController::class, 'destroy']);
+
+        Route::post('/owner/categories/{category}/colors', [CategoryColorController::class, 'store']);
+        Route::put('/owner/categories/{category}/colors/{color}', [CategoryColorController::class, 'update']);
+        Route::delete('/owner/categories/{category}/colors/{color}', [CategoryColorController::class, 'destroy']);
+
+        Route::post('/owner/categories/{category}/sizes', [CategorySizeController::class, 'store']);
+        Route::put('/owner/categories/{category}/sizes/{size}', [CategorySizeController::class, 'update']);
+        Route::delete('/owner/categories/{category}/sizes/{size}', [CategorySizeController::class, 'destroy']);
 
         Route::get('/finance/summary', [TransactionController::class, 'summary']);
         Route::get('/finance/transactions', [TransactionController::class, 'index']);

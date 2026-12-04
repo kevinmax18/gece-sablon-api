@@ -49,8 +49,8 @@ class OrderController extends Controller
 
         $data = $request->validate([
             'product_id'     => 'required|integer|exists:products,id',
-            'color_id'       => 'required|integer|exists:product_colors,id',
-            'size_id'        => 'required|integer|exists:product_sizes,id',
+            'color_id'       => 'required|integer|exists:category_colors,id',
+            'size_id'        => 'required|integer|exists:category_sizes,id',
             'material_id'    => 'nullable|integer|exists:product_materials,id',
             'quantity'       => 'required|integer|min:1|max:999',
             'notes'          => 'nullable|string|max:500',
@@ -67,8 +67,8 @@ class OrderController extends Controller
         }
 
         $product = Product::where('is_active', true)->findOrFail($data['product_id']);
-        $color   = $product->colors()->find($data['color_id']);
-        $size    = $product->sizes()->find($data['size_id']);
+        $color   = $product->colors()->with('categoryColor')->where('category_color_id', $data['color_id'])->first();
+        $size    = $product->sizes()->with('categorySize')->where('category_size_id', $data['size_id'])->first();
         $mat     = isset($data['material_id']) ? $product->materials()->find($data['material_id']) : null;
 
         if (! $color || ! $size || (isset($data['material_id']) && ! $mat)) {
@@ -102,8 +102,8 @@ class OrderController extends Controller
                 'product_id'    => $product->id,
                 'product_name'  => $product->name,
                 'material_name' => $mat->name ?? null,
-                'color_name'    => $color->name,
-                'size_label'    => $size->label,
+                'color_name'    => $color->categoryColor?->nama ?? $color->name,
+                'size_label'    => $size->categorySize?->label ?? $size->label,
                 'quantity'      => $data['quantity'],
                 'unit_price'    => $unitPrice,
             ]);
