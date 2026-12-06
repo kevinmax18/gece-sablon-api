@@ -14,8 +14,12 @@ use App\Http\Controllers\WorkshopContactController;
 use Illuminate\Support\Facades\Route;
 
 // ---- Publik (tamu boleh melihat katalog) ----
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-register');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
+Route::post('/email/verify', [AuthController::class, 'verifyEmail'])->middleware('throttle:otp-verify');
+Route::post('/email/resend', [AuthController::class, 'resendEmailVerification'])->middleware('throttle:otp-resend');
+Route::post('/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:otp-forgot');
+Route::post('/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:otp-reset');
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
 Route::get('/categories', [CategoryController::class, 'index']);

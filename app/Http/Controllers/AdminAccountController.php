@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Rules\StrongPassword;
 use Illuminate\Http\Request;
 
 /** Kelola akun Admin: HANYA Owner. Hanya menyentuh akun ber-role admin. */
@@ -15,11 +16,15 @@ class AdminAccountController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge([
+            'email' => mb_strtolower(trim((string) $request->input('email', ''))),
+        ]);
+
         $data = $request->validate([
             'name'     => 'required|string|max:100',
             'email'    => 'required|email|max:150|unique:users,email',
             'phone'    => 'required|string|max:20|unique:users,phone',
-            'password' => 'required|string|min:8|max:100',
+            'password' => ['required', 'string', new StrongPassword()],
         ]);
 
         $admin = User::create($data + ['role' => 'admin', 'is_active' => true]);
@@ -34,11 +39,15 @@ class AdminAccountController extends Controller
         $data = $request->validate([
             'name'      => 'sometimes|string|max:100',
             'phone'     => 'sometimes|string|max:20|unique:users,phone,'.$admin->id,
-            'password'  => 'sometimes|string|min:8|max:100',
+            'password'  => ['sometimes', 'string', new StrongPassword()],
             'is_active' => 'sometimes|boolean',
         ]);
 
         $admin->update($data);
+
+        if (array_key_exists('password', $data)) {
+            $admin->tokens()->delete();
+        }
 
         return response()->json(['success' => true, 'message' => 'Akun admin diperbarui.', 'data' => $admin]);
     }

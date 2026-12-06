@@ -71,8 +71,8 @@ Pemetaan tahapan internal ke status pelanggan:
 Tabel yang sudah ada di database: users, products, product_colors, product_sizes, product_materials, orders,
 order_items, production_stages, activity_logs, stock_items, transactions, personal_access_tokens.
 - users: id, nama, email, password, no_hp, role (owner/admin/customer), aktif
-  Tambahan Tahap 7: avatar_path, two_factor_enabled, two_factor_secret (terenkripsi), two_factor_recovery_codes
-  (di-hash), email_verified_at (hanya jika email asli dipakai).
+  Tambahan Tahap 7 & 10: avatar_path, two_factor_enabled, two_factor_secret (terenkripsi), two_factor_recovery_codes
+  (di-hash), email_verified_at (diisi setelah verifikasi OTP email pada Tahap 10).
 - categories: id, nama, catatan_ukuran (opsional, maks 120 karakter)
 - category_colors: id, category_id, nama (2-40, unik per kategori case-insensitive), hex (#RRGGBB)
 - category_sizes: id, category_id, label (S..5XL), lebar_badan, panjang_badan, lengan_pendek (opsional), lengan_panjang (opsional), lebar_bawah (opsional)
@@ -89,7 +89,8 @@ order_items, production_stages, activity_logs, stock_items, transactions, person
 - welcome_slides (BARU): id, image_path, judul (opsional), urutan, aktif
 - notifications (BARU): id, user_id, tipe, judul, isi, order_id (opsional), dibaca_pada, dibuat_pada
 - device_tokens (hanya bila push dikerjakan): id, user_id, token_fcm, platform, diperbarui_pada
-- password_reset_tokens (BARU, hanya jika Lupa Password dikerjakan)
+- password_reset_tokens (Tahap 10: token/OTP reset kata sandi)
+- email_otps (Tahap 10: kode OTP verifikasi email dan reset kata sandi, 6 digit, berlaku 10 menit)
 - personal_access_tokens: dipakai juga untuk daftar sesi/perangkat (nama perangkat, terakhir dipakai)
 
 
@@ -286,9 +287,7 @@ Edit profil (semua peran yang login):
 - Push notifikasi (FCM): hanya setelah disetujui. Aplikasi mendaftarkan token perangkat setelah login dan menghapusnya
   saat logout; izin notifikasi diminta di Android 13 ke atas; isi push sama dengan notifikasi dalam aplikasi dan tidak
   memuat data sensitif; pengguna dapat mematikannya dari Pengaturan.
-- Lupa kata sandi: tautan atur ulang dikirim ke email terdaftar, berlaku terbatas, sekali pakai. Butuh email asli
-  (SMTP) di server.
-- Email asli: verifikasi email saat register. Sampai tahap ini selesai, email diperlakukan sebagai ID masuk biasa.
+- Lupa kata sandi dan email asli: diimplementasikan pada Tahap 10 dengan kode OTP 6 digit (lihat bagian "Aturan Tahap 10").
 
 ## Aturan Tahap 9: warna dan ukuran per kategori, panduan ukuran, pemilih warna
 1. Warna dan ukuran dimiliki KATEGORI, bukan produk. Produk memilih sebagian warna dan ukuran dari kategorinya.
@@ -311,3 +310,19 @@ Edit profil (semua peran yang login):
    `Biru`, `Ungu`, `Cokelat`, `Netral`) hanya untuk menata tampilan; tidak disimpan di data.
 9. Data supplier hanya memiliki "lebar badan" (diukur datar), bukan lingkar dada. Tampilkan "Lebar Badan" persis
    seperti itu; jangan menghitung lingkar dada.
+
+## Aturan Tahap 10: email asli, verifikasi OTP, dan lupa kata sandi
+1. Akun baru (register) dan akun admin buatan Owner berstatus BELUM TERVERIFIKASI. Akun belum terverifikasi tidak
+   mendapat token sesi; login ditolak dengan kode `EMAIL_NOT_VERIFIED`. Akun lama dianggap sudah terverifikasi
+   (melalui migrasi backend).
+2. Kode OTP: 6 digit angka (`0-9`), berlaku 10 menit, sekali pakai, maksimal 5 kali salah percobaan, dan kirim ulang
+   minimal 60 detik sekali. Tujuan kode: verifikasi email dan reset kata sandi.
+3. Setelah verifikasi email atau reset kata sandi sukses, pengguna kembali ke layar Login dengan pesan sukses
+   (tidak ada login otomatis; kata sandi tidak disimpan untuk keperluan tersebut).
+4. Email hanya berada di memori selama alur verifikasi atau reset kata sandi (holder di ViewModel atau nav graph auth).
+   DILARANG disimpan di DataStore, sesi, saved state, atau dicatat di log. Kode OTP dan kata sandi juga tidak boleh
+   dicatat di log.
+5. Lupa kata sandi selalu menampilkan pesan sukses generik yang sama, baik email terdaftar maupun tidak terdaftar.
+6. Reset kata sandi memakai aturan kata sandi yang sudah ada (minimal 8 karakter, mengandung huruf dan angka) dan
+   menutup semua sesi/perangkat lain di server.
+7. Tanpa penambahan library baru.
