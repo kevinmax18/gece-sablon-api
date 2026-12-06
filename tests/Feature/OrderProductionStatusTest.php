@@ -98,14 +98,17 @@ class OrderProductionStatusTest extends TestCase
 
     private function createStaffUser(string $role = 'admin'): User
     {
-        return User::create([
-            'name'      => 'Staff Uji',
-            'email'     => $role.'@gece.test',
-            'phone'     => '081200000010',
-            'password'  => 'password123',
-            'role'      => $role,
-            'is_active' => true,
+        $user = new User([
+            'name'     => 'Staff Uji',
+            'email'    => $role.'@gece.test',
+            'phone'    => '081200000010',
+            'password' => 'password123',
         ]);
+        $user->role = $role;
+        $user->is_active = true;
+        $user->save();
+
+        return $user;
     }
 
     private function createOrderWithStages(string $code, string $status = 'SEDANG_DIPROSES', array $doneStages = []): Order

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Transaction;
+use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 
 /** Keuangan: HANYA Owner (dijaga middleware role:owner di rute). */
@@ -10,11 +11,17 @@ class TransactionController extends Controller
 {
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'from' => 'nullable|date_format:Y-m-d',
+            'to'   => 'nullable|date_format:Y-m-d',
+            'type' => 'nullable|in:income,expense',
+        ]);
+
         $q = Transaction::query();
 
-        if ($request->filled('from')) $q->whereDate('trx_date', '>=', $request->query('from'));
-        if ($request->filled('to'))   $q->whereDate('trx_date', '<=', $request->query('to'));
-        if ($request->filled('type')) $q->where('type', $request->query('type'));
+        if (! empty($filters['from'])) $q->whereDate('trx_date', '>=', $filters['from']);
+        if (! empty($filters['to']))   $q->whereDate('trx_date', '<=', $filters['to']);
+        if (! empty($filters['type'])) $q->where('type', $filters['type']);
 
         return response()->json(['success' => true, 'data' => $q->orderByDesc('trx_date')->orderByDesc('id')->paginate(30)]);
     }
@@ -22,10 +29,15 @@ class TransactionController extends Controller
     /** Ringkasan laba/rugi per periode: ?from=YYYY-MM-DD&to=YYYY-MM-DD */
     public function summary(Request $request)
     {
+        $filters = $request->validate([
+            'from' => 'nullable|date_format:Y-m-d',
+            'to'   => 'nullable|date_format:Y-m-d',
+        ]);
+
         $q = Transaction::query();
 
-        if ($request->filled('from')) $q->whereDate('trx_date', '>=', $request->query('from'));
-        if ($request->filled('to'))   $q->whereDate('trx_date', '<=', $request->query('to'));
+        if (! empty($filters['from'])) $q->whereDate('trx_date', '>=', $filters['from']);
+        if (! empty($filters['to']))   $q->whereDate('trx_date', '<=', $filters['to']);
 
         $income  = (int) (clone $q)->where('type', 'income')->sum('amount');
         $expense = (int) (clone $q)->where('type', 'expense')->sum('amount');
@@ -41,9 +53,9 @@ class TransactionController extends Controller
     {
         $data = $request->validate([
             'type'        => 'required|in:income,expense',
-            'category'    => 'required|string|max:50',
+            'category'    => ['required', 'string', 'max:50', NoHtml::strict()],
             'amount'      => 'required|integer|min:1',
-            'description' => 'nullable|string|max:255',
+            'description' => ['nullable', 'string', 'max:255', NoHtml::longText()],
             'trx_date'    => 'required|date',
         ]);
 
@@ -62,9 +74,9 @@ class TransactionController extends Controller
 
         $data = $request->validate([
             'type'        => 'sometimes|in:income,expense',
-            'category'    => 'sometimes|string|max:50',
+            'category'    => ['sometimes', 'string', 'max:50', NoHtml::strict()],
             'amount'      => 'sometimes|integer|min:1',
-            'description' => 'nullable|string|max:255',
+            'description' => ['nullable', 'string', 'max:255', NoHtml::longText()],
             'trx_date'    => 'sometimes|date',
         ]);
 

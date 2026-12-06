@@ -8,5 +8,14 @@ class OrderItem extends Model
 {
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = [
+        'order_id',
+        'product_id',
+        'product_name',
+        'material_name',
+        'color_name',
+        'size_label',
+        'quantity',
+        'unit_price',
+    ];
 }

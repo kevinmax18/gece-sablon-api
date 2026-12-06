@@ -6,7 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
 {
-    protected $guarded = [];
+    protected $fillable = [
+        'name',
+        'category_id',
+        'material',
+        'description',
+        'base_price',
+        'image_path',
+        'is_active',
+    ];
 
     protected $casts = ['base_price' => 'integer', 'is_active' => 'boolean'];
 

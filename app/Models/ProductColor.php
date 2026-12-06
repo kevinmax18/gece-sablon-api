@@ -8,7 +8,7 @@ class ProductColor extends Model
 {
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = ['product_id', 'category_color_id', 'name', 'hex'];
 
     public function categoryColor()
     {

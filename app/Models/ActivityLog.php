@@ -8,5 +8,5 @@ class ActivityLog extends Model
 {
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = ['order_id', 'user_id', 'actor_name', 'action'];
 }

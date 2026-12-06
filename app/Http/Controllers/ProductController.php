@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\CategoryColor;
 use App\Models\CategorySize;
 use App\Models\Product;
+use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -26,17 +27,19 @@ class ProductController extends Controller
         $q = Product::with(self::RELATIONS)->where('is_active', true);
 
         if ($request->filled('category_id')) {
-            $q->where('category_id', $request->query('category_id'));
+            $q->where('category_id', (int) $request->query('category_id'));
         } elseif ($request->filled('category')) {
             $categoryId = $this->resolveCategoryIdBySlug((string) $request->query('category'));
             if ($categoryId) {
                 $q->where('category_id', $categoryId);
             } else {
-                $q->whereRaw('1 = 0');
+                $q->where('id', '<', 0);
             }
         }
         if ($request->filled('search')) {
-            $q->where('name', 'like', '%'.$request->query('search').'%');
+            $search = mb_substr((string) $request->query('search'), 0, 100);
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $q->where('name', 'like', '%'.$escaped.'%');
         }
 
         return response()->json(['success' => true, 'data' => $q->orderBy('name')->get()]);
@@ -108,7 +111,7 @@ class ProductController extends Controller
     public function uploadImage(Request $request, Product $product)
     {
         $request->validate([
-            'image' => 'required|file|mimes:jpg,jpeg,png,webp|max:10240',
+            'image' => 'bail|required|file|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:10240',
         ]);
 
         if ($product->image_path) {
@@ -158,17 +161,18 @@ class ProductController extends Controller
     private function validateProduct(Request $request, ?Product $product = null): array
     {
         $partial = $product !== null;
-        $req     = $partial ? 'sometimes|required' : 'required';
+        $reqRules = $partial ? ['sometimes', 'required'] : ['required'];
+        $req      = $partial ? 'sometimes|required' : 'required';
 
         $validator = Validator::make($request->all(), [
-            'name'                    => $req.'|string|max:120',
+            'name'                    => [...$reqRules, 'string', 'max:120', NoHtml::strict()],
             'category_id'             => $req.'|integer|exists:categories,id',
-            'material'                => 'nullable|string|max:150',
-            'description'             => 'nullable|string',
+            'material'                => ['nullable', 'string', 'max:150', NoHtml::strict()],
+            'description'             => ['nullable', 'string', NoHtml::longText()],
             'base_price'              => $req.'|integer|min:0',
             'is_active'               => 'sometimes|boolean',
             'materials'               => 'sometimes|array',
-            'materials.*.name'        => 'required|string|max:80',
+            'materials.*.name'        => ['required', 'string', 'max:80', NoHtml::strict()],
             'materials.*.extra_price' => 'nullable|integer|min:0',
             'materials.*.is_default'  => 'nullable|boolean',
             'color_ids'               => $req.'|array|min:1',

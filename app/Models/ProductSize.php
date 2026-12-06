@@ -8,7 +8,7 @@ class ProductSize extends Model
 {
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = ['product_id', 'category_size_id', 'label', 'extra_price'];
 
     protected $casts = [
         'extra_price' => 'integer',

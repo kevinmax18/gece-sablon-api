@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\EmailSendException;
+use App\Mail\PasswordChangedMail;
 use App\Models\EmailOtp;
 use App\Models\User;
+use App\Rules\NoHtml;
 use App\Rules\StrongPassword;
 use App\Services\OtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 
 class AuthController extends Controller
@@ -27,22 +30,23 @@ class AuthController extends Controller
         ]);
 
         $data = $request->validate([
-            'name'     => 'required|string|max:100',
+            'name'     => ['required', 'string', 'max:100', NoHtml::strict()],
             'email'    => 'required|email|max:150|unique:users,email',
             'phone'    => 'required|string|max:20|unique:users,phone',
-            'password' => ['required', 'string', new StrongPassword()],
+            'password' => ['required', 'string', new StrongPassword($request->input('email'))],
         ]);
 
         try {
             $resendAfter = DB::transaction(function () use ($data) {
-                $user = User::create([
-                    'name'      => $data['name'],
-                    'email'     => $data['email'],
-                    'phone'     => $data['phone'],
-                    'password'  => $data['password'], // di-hash otomatis (cast 'hashed')
-                    'role'      => 'customer',
-                    'is_active' => true,
+                $user = new User([
+                    'name'     => $data['name'],
+                    'email'    => $data['email'],
+                    'phone'    => $data['phone'],
+                    'password' => $data['password'], // di-hash otomatis (cast 'hashed')
                 ]);
+                $user->role = 'customer';
+                $user->is_active = true;
+                $user->save();
 
                 return $this->otpService->issueAndSend($user, EmailOtp::PURPOSE_EMAIL_VERIFICATION);
             });
@@ -84,7 +88,7 @@ class AuthController extends Controller
         if ($user->email_verified_at === null) {
             $remaining = $this->otpService->cooldownRemaining($user, EmailOtp::PURPOSE_EMAIL_VERIFICATION);
 
-            if ($remaining === 0) {
+            if ($remaining === 0 && ! $this->otpService->hasActiveOtp($user, EmailOtp::PURPOSE_EMAIL_VERIFICATION)) {
                 try {
                     $remaining = $this->otpService->issueAndSend($user, EmailOtp::PURPOSE_EMAIL_VERIFICATION);
                 } catch (EmailSendException) {
@@ -235,7 +239,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'email'    => 'required|email',
             'code'     => ['required', 'string', 'regex:/^\d{6}$/'],
-            'password' => ['required', 'string', 'confirmed', new StrongPassword()],
+            'password' => ['required', 'string', 'confirmed', new StrongPassword($request->input('email'))],
         ]);
 
         $user = User::where('email', $data['email'])->first();
@@ -273,6 +277,12 @@ class AuthController extends Controller
 
         // Cabut semua token Sanctum agar semua sesi perangkat lain tertutup.
         $user->tokens()->delete();
+
+        try {
+            Mail::to($user->email)->send(new PasswordChangedMail());
+        } catch (\Throwable) {
+            // Kegagalan kirim email pemberitahuan tidak membatalkan reset kata sandi.
+        }
 
         return response()->json([
             'success' => true,

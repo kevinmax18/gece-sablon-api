@@ -34,6 +34,15 @@ class OtpService
         return mb_substr($parts[0], 0, 1).'***@'.$parts[1];
     }
 
+    public function hasActiveOtp(User $user, string $purpose): bool
+    {
+        return EmailOtp::where('user_id', $user->id)
+            ->where('purpose', $purpose)
+            ->where('expires_at', '>', now())
+            ->where('attempts', '<', EmailOtp::MAX_ATTEMPTS)
+            ->exists();
+    }
+
     public function cooldownRemaining(User $user, string $purpose): int
     {
         $otp = EmailOtp::where('user_id', $user->id)

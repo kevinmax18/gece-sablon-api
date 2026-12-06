@@ -6,5 +6,5 @@ use Illuminate\Database\Eloquent\Model;
 
 class StockItem extends Model
 {
-    protected $guarded = [];
+    protected $fillable = ['name', 'unit', 'quantity', 'min_quantity', 'updated_by'];
 }

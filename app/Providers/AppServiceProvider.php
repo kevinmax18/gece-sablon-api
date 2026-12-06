@@ -105,5 +105,17 @@ class AppServiceProvider extends ServiceProvider
                 ->by('forgot-ip|'.$request->ip())
                 ->response($tooManyResponse());
         });
+
+        RateLimiter::for('api-public', function (Request $request) use ($tooManyResponse) {
+            return Limit::perMinute(60)
+                ->by('public-ip|'.$request->ip())
+                ->response($tooManyResponse());
+        });
+
+        RateLimiter::for('api-auth', function (Request $request) use ($tooManyResponse) {
+            return Limit::perMinute(120)
+                ->by('auth-user|'.($request->user()?->id ?? $request->ip()))
+                ->response($tooManyResponse());
+        });
     }
 }

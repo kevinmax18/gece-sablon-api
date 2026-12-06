@@ -88,7 +88,7 @@ class AuthOtpTest extends TestCase
             'name' => 'Budi Santoso',
             'email' => '  Budi@Example.COM ',
             'phone' => '081111111111',
-            'password' => 'Password1',
+            'password' => 'Password1!',
         ]);
 
         $response->assertStatus(201)
@@ -165,7 +165,7 @@ class AuthOtpTest extends TestCase
             'name' => 'Citra',
             'email' => 'citra@example.com',
             'phone' => '083333333333',
-            'password' => 'Password1',
+            'password' => 'Password1!',
         ])->assertStatus(201);
 
         $sentCode = null;
@@ -196,7 +196,7 @@ class AuthOtpTest extends TestCase
         // Login sekarang berhasil.
         $this->postJson('/api/login', [
             'login' => 'citra@example.com',
-            'password' => 'Password1',
+            'password' => 'Password1!',
         ])->assertStatus(200)->assertJsonStructure(['data' => ['token', 'user']]);
     }
 
@@ -264,7 +264,7 @@ class AuthOtpTest extends TestCase
             'name' => 'Eka',
             'email' => 'eka@example.com',
             'phone' => '085555555555',
-            'password' => 'Password1',
+            'password' => 'Password1!',
         ])->assertStatus(201);
 
         // Kirim ulang terlalu cepat -> 429 OTP_RESEND_TOO_SOON dengan retry_after
@@ -289,14 +289,15 @@ class AuthOtpTest extends TestCase
 
     public function test_forgot_is_generic_and_reset_revokes_all_tokens_and_verifies_email(): void
     {
-        $user = User::create([
+        $user = new User([
             'name' => 'Fajar',
             'email' => 'fajar@example.com',
             'phone' => '086666666666',
-            'password' => 'Password1',
-            'role' => 'customer',
-            'is_active' => true,
+            'password' => 'Password1!',
         ]);
+        $user->role = 'customer';
+        $user->is_active = true;
+        $user->save();
 
         // Buat token aktif untuk memastikan reset mencabut semua token.
         $token = $user->createToken('android')->plainTextToken;
@@ -328,21 +329,21 @@ class AuthOtpTest extends TestCase
         $this->postJson('/api/password/reset', [
             'email' => 'fajar@example.com',
             'code' => $resetCode,
-            'password' => 'Password1',
-            'password_confirmation' => 'Password1',
+            'password' => 'Password1!',
+            'password_confirmation' => 'Password1!',
         ])->assertStatus(422);
 
         // Password baru valid -> 200, semua token dicabut, email ditandai terverifikasi
         $this->postJson('/api/password/reset', [
             'email' => 'fajar@example.com',
             'code' => $resetCode,
-            'password' => 'PasswordBaru2',
-            'password_confirmation' => 'PasswordBaru2',
+            'password' => 'PasswordBaru2!',
+            'password_confirmation' => 'PasswordBaru2!',
         ])->assertStatus(200)->assertJsonPath('success', true);
 
         $user->refresh();
         $this->assertNotNull($user->email_verified_at);
-        $this->assertTrue(Hash::check('PasswordBaru2', $user->password));
+        $this->assertTrue(Hash::check('PasswordBaru2!', $user->password));
         $this->assertDatabaseCount('personal_access_tokens', 0);
         $this->assertDatabaseCount('email_otps', 0);
 
@@ -364,7 +365,7 @@ class AuthOtpTest extends TestCase
                 'name' => 'Admin Baru',
                 'email' => 'adminbaru@example.com',
                 'phone' => '087777777777',
-                'password' => 'AdminPass1',
+                'password' => 'AdminPass1!',
             ]);
 
         $create->assertStatus(201);
@@ -375,7 +376,7 @@ class AuthOtpTest extends TestCase
         // Login pertama admin -> 403 EMAIL_NOT_VERIFIED + kirim OTP
         $this->postJson('/api/login', [
             'login' => 'adminbaru@example.com',
-            'password' => 'AdminPass1',
+            'password' => 'AdminPass1!',
         ])->assertStatus(403)->assertJsonPath('code', 'EMAIL_NOT_VERIFIED');
 
         Mail::assertSent(OtpMail::class, 1);
@@ -406,7 +407,7 @@ class AuthOtpTest extends TestCase
             'name' => 'Gagal Mail',
             'email' => 'gagal@example.com',
             'phone' => '088888888888',
-            'password' => 'Password1',
+            'password' => 'Password1!',
         ]);
 
         $response->assertStatus(503)

@@ -11,7 +11,7 @@ class User extends Authenticatable
 
     protected $table = 'users';
 
-    protected $fillable = ['name', 'email', 'phone', 'password', 'role', 'is_active'];
+    protected $fillable = ['name', 'email', 'phone', 'password'];
 
     protected $hidden = ['password'];
 

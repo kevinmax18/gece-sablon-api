@@ -8,5 +8,5 @@ class ProductMaterial extends Model
 {
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = ['product_id', 'name', 'extra_price', 'is_default'];
 }

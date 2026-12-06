@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\WorkshopSetting;
+use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -37,13 +38,13 @@ class WorkshopContactController extends Controller
         }
 
         $data = $request->validate([
-            'nama_workshop'   => 'required|string|max:100',
+            'nama_workshop'   => ['required', 'string', 'max:100', NoHtml::strict()],
             'no_whatsapp'     => ['required', 'string', 'regex:/^0[0-9]{9,13}$/'],
-            'alamat'          => 'required|string|max:255',
-            'jam_operasional' => 'required|string|max:100',
+            'alamat'          => ['required', 'string', 'max:255', NoHtml::longText()],
+            'jam_operasional' => ['required', 'string', 'max:100', NoHtml::longText()],
             'email'           => 'nullable|email|max:150',
             'tautan_peta'     => 'nullable|url|max:255',
-            'instagram'       => 'nullable|string|max:60',
+            'instagram'       => ['nullable', 'string', 'max:60', NoHtml::strict()],
         ]);
 
         DB::transaction(function () use ($data) {

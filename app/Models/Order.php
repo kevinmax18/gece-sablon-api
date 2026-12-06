@@ -22,7 +22,23 @@ class Order extends Model
         'SIAP_DIAMBIL',
     ];
 
-    protected $guarded = [];
+    protected $fillable = [
+        'code',
+        'user_id',
+        'created_via',
+        'created_by',
+        'customer_name',
+        'customer_phone',
+        'status',
+        'total_price',
+        'notes',
+        'design_path',
+        'shirt_arrived',
+        'dtf_arrived',
+        'ready_to_press',
+        'production_updated_at',
+        'production_updated_by',
+    ];
 
     protected $casts = [
         'total_price'    => 'integer',

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\PasswordChangedMail;
 use App\Models\EmailOtp;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
@@ -53,14 +54,32 @@ class PasswordPolicyTest extends TestCase
         $otpMigration->up();
     }
 
+    private function makeUser(string $name, string $email, string $phone, string $password, string $role): User
+    {
+        $user = new User([
+            'name' => $name,
+            'email' => $email,
+            'phone' => $phone,
+            'password' => $password,
+        ]);
+        $user->role = $role;
+        $user->is_active = true;
+        $user->email_verified_at = now();
+        $user->save();
+
+        return $user;
+    }
+
     /** @return array<string, string> */
     private function invalidPasswords(): array
     {
         return [
-            'hanya huruf' => 'abcdefghi',
-            'hanya angka' => '123456789',
-            '7 karakter' => 'Abc1234',
-            'lebih dari 72 karakter' => str_repeat('a1', 37), // 74 chars
+            'hanya huruf kecil' => 'abcdefghi!',
+            'hanya huruf besar' => 'ABCDEFGHI!',
+            'tanpa angka' => 'Abcdefgh!',
+            'tanpa simbol' => 'Abcdef12',
+            '7 karakter' => 'Abc123!',
+            'lebih dari 72 karakter' => str_repeat('Aa1!', 19), // 76 chars
         ];
     }
 
@@ -75,26 +94,25 @@ class PasswordPolicyTest extends TestCase
             ])->assertStatus(422)->assertJsonValidationErrors(['password']);
         }
 
+        // Tidak boleh sama dengan email
+        $this->postJson('/api/register', [
+            'name' => 'Test User Email',
+            'email' => 'Aa1!@example.com',
+            'phone' => '081200008888',
+            'password' => 'Aa1!@example.com',
+        ])->assertStatus(422)->assertJsonValidationErrors(['password']);
+
         $this->postJson('/api/register', [
             'name' => 'Test User Valid',
             'email' => 'regvalid@example.com',
             'phone' => '081200009999',
-            'password' => 'Abcdef12',
+            'password' => 'Abcdef12!',
         ])->assertStatus(201);
     }
 
     public function test_owner_create_admin_enforces_strong_password_rule(): void
     {
-        $owner = User::create([
-            'name' => 'Owner',
-            'email' => 'owner@example.com',
-            'phone' => '081100000001',
-            'password' => 'OwnerPass1',
-            'role' => 'owner',
-            'is_active' => true,
-        ]);
-        $owner->email_verified_at = now();
-        $owner->save();
+        $owner = $this->makeUser('Owner', 'owner@example.com', '081100000001', 'OwnerPass1!', 'owner');
         $ownerToken = $owner->createToken('android')->plainTextToken;
 
         foreach ($this->invalidPasswords() as $label => $badPassword) {
@@ -107,68 +125,52 @@ class PasswordPolicyTest extends TestCase
                 ])->assertStatus(422)->assertJsonValidationErrors(['password']);
         }
 
+        // Tidak boleh sama dengan email
+        $this->withHeader('Authorization', 'Bearer '.$ownerToken)
+            ->postJson('/api/owner/admins', [
+                'name' => 'Admin Email',
+                'email' => 'Admin1!@example.com',
+                'phone' => '081300008888',
+                'password' => 'Admin1!@example.com',
+            ])->assertStatus(422)->assertJsonValidationErrors(['password']);
+
         $this->withHeader('Authorization', 'Bearer '.$ownerToken)
             ->postJson('/api/owner/admins', [
                 'name' => 'Admin Valid',
                 'email' => 'admvalid@example.com',
                 'phone' => '081300009999',
-                'password' => 'AdminPass1',
+                'password' => 'AdminPass1!',
             ])->assertStatus(201);
     }
 
     public function test_owner_reset_admin_password_enforces_roles_rules_and_revokes_tokens(): void
     {
-        $owner = User::create([
-            'name' => 'Owner',
-            'email' => 'owner2@example.com',
-            'phone' => '081100000002',
-            'password' => 'OwnerPass1',
-            'role' => 'owner',
-            'is_active' => true,
-        ]);
-        $owner->email_verified_at = now();
-        $owner->save();
+        $owner = $this->makeUser('Owner', 'owner2@example.com', '081100000002', 'OwnerPass1!', 'owner');
         $ownerToken = $owner->createToken('android')->plainTextToken;
 
-        $admin = User::create([
-            'name' => 'Admin',
-            'email' => 'admin2@example.com',
-            'phone' => '081100000003',
-            'password' => 'AdminPass1',
-            'role' => 'admin',
-            'is_active' => true,
-        ]);
-        $admin->email_verified_at = now();
-        $admin->save();
+        $admin = $this->makeUser('Admin', 'admin2@example.com', '081100000003', 'AdminPass1!', 'admin');
         $adminToken = $admin->createToken('android')->plainTextToken;
 
-        $customer = User::create([
-            'name' => 'Customer',
-            'email' => 'cust2@example.com',
-            'phone' => '081100000004',
-            'password' => 'CustPass1',
-            'role' => 'customer',
-            'is_active' => true,
-        ]);
+        $customer = $this->makeUser('Customer', 'cust2@example.com', '081100000004', 'CustPass1!', 'customer');
         $customerToken = $customer->createToken('android')->plainTextToken;
 
         // Admin dan customer ditolak 403
         $this->withHeader('Authorization', 'Bearer '.$adminToken)
-            ->putJson('/api/owner/admins/'.$admin->id, ['password' => 'NewPass123'])
+            ->putJson('/api/owner/admins/'.$admin->id, ['password' => 'NewPass123!'])
             ->assertStatus(403);
         $this->app['auth']->forgetGuards();
 
         $this->withHeader('Authorization', 'Bearer '.$customerToken)
-            ->putJson('/api/owner/admins/'.$admin->id, ['password' => 'NewPass123'])
+            ->putJson('/api/owner/admins/'.$admin->id, ['password' => 'NewPass123!'])
             ->assertStatus(403);
         $this->app['auth']->forgetGuards();
 
         // Target owner atau customer ditolak (404)
         $this->withHeader('Authorization', 'Bearer '.$ownerToken)
-            ->putJson('/api/owner/admins/'.$owner->id, ['password' => 'NewPass123'])
+            ->putJson('/api/owner/admins/'.$owner->id, ['password' => 'NewPass123!'])
             ->assertStatus(404);
         $this->withHeader('Authorization', 'Bearer '.$ownerToken)
-            ->putJson('/api/owner/admins/'.$customer->id, ['password' => 'NewPass123'])
+            ->putJson('/api/owner/admins/'.$customer->id, ['password' => 'NewPass123!'])
             ->assertStatus(404);
 
         // Aturan kata sandi ditegakkan
@@ -178,17 +180,19 @@ class PasswordPolicyTest extends TestCase
                 ->assertStatus(422)->assertJsonValidationErrors(['password']);
         }
 
-        // Sukses oleh Owner: mencabut semua token Sanctum admin, tidak mengubah email_verified_at
+        // Sukses oleh Owner: mencabut semua token Sanctum admin, kirim email pemberitahuan, tidak mengubah email_verified_at
         $verifiedBefore = $admin->email_verified_at->toDateTimeString();
         $res = $this->withHeader('Authorization', 'Bearer '.$ownerToken)
-            ->putJson('/api/owner/admins/'.$admin->id, ['password' => 'NewAdminPass9']);
+            ->putJson('/api/owner/admins/'.$admin->id, ['password' => 'NewAdminPass9!']);
 
         $res->assertStatus(200)->assertJsonPath('success', true);
         $this->assertArrayNotHasKey('password', $res->json('data'));
 
         $admin->refresh();
-        $this->assertTrue(Hash::check('NewAdminPass9', $admin->password));
+        $this->assertTrue(Hash::check('NewAdminPass9!', $admin->password));
         $this->assertSame($verifiedBefore, $admin->email_verified_at->toDateTimeString());
+
+        Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail) => $mail->hasTo('admin2@example.com'));
 
         // Token lama admin menjadi 401
         $this->app['auth']->forgetGuards();
@@ -199,14 +203,7 @@ class PasswordPolicyTest extends TestCase
 
     public function test_reset_password_via_otp_enforces_strong_password_rule(): void
     {
-        $user = User::create([
-            'name' => 'Reset User',
-            'email' => 'resetuser@example.com',
-            'phone' => '081100000005',
-            'password' => 'OldPass123',
-            'role' => 'customer',
-            'is_active' => true,
-        ]);
+        $user = $this->makeUser('Reset User', 'resetuser@example.com', '081100000005', 'OldPass123!', 'customer');
 
         EmailOtp::create([
             'user_id' => $user->id,
@@ -228,12 +225,23 @@ class PasswordPolicyTest extends TestCase
             ])->assertStatus(422)->assertJsonValidationErrors(['password']);
         }
 
+        // Tidak boleh sama dengan kata sandi lama (diperiksa setelah OTP valid)
         Cache::flush();
         $this->postJson('/api/password/reset', [
             'email' => 'resetuser@example.com',
             'code' => '123456',
-            'password' => 'NewPass123',
-            'password_confirmation' => 'NewPass123',
+            'password' => 'OldPass123!',
+            'password_confirmation' => 'OldPass123!',
+        ])->assertStatus(422)->assertJsonValidationErrors(['password']);
+
+        Cache::flush();
+        $this->postJson('/api/password/reset', [
+            'email' => 'resetuser@example.com',
+            'code' => '123456',
+            'password' => 'NewPass123!',
+            'password_confirmation' => 'NewPass123!',
         ])->assertStatus(200)->assertJsonPath('success', true);
+
+        Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail) => $mail->hasTo('resetuser@example.com'));
     }
 }

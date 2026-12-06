@@ -20,15 +20,17 @@ Route::post('/email/verify', [AuthController::class, 'verifyEmail'])->middleware
 Route::post('/email/resend', [AuthController::class, 'resendEmailVerification'])->middleware('throttle:otp-resend');
 Route::post('/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:otp-forgot');
 Route::post('/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:otp-reset');
-Route::get('/products', [ProductController::class, 'index']);
-Route::get('/products/{product}', [ProductController::class, 'show']);
-Route::get('/categories', [CategoryController::class, 'index']);
-Route::get('/categories/{category}', [CategoryController::class, 'show']);
-Route::get('/workshop-contact', [WorkshopContactController::class, 'show']);
-Route::get('/welcome-slides', [WelcomeSlideController::class, 'index']);
+Route::middleware('throttle:api-public')->group(function () {
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::get('/products/{product}', [ProductController::class, 'show']);
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::get('/categories/{category}', [CategoryController::class, 'show']);
+    Route::get('/workshop-contact', [WorkshopContactController::class, 'show']);
+    Route::get('/welcome-slides', [WelcomeSlideController::class, 'index']);
+});
 
 // ---- Wajib login ----
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 

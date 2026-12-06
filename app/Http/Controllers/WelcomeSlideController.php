@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\WelcomeSlide;
+use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -40,8 +41,8 @@ class WelcomeSlideController extends Controller
         $this->normalizeBooleanInput($request, 'aktif');
 
         $data = $request->validate([
-            'image' => 'required|file|mimes:jpg,jpeg,png,webp|max:10240',
-            'judul' => 'nullable|string|max:60',
+            'image' => 'bail|required|file|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:10240',
+            'judul' => ['nullable', 'string', 'max:60', NoHtml::strict()],
             'aktif' => 'sometimes|boolean',
         ]);
 
@@ -78,7 +79,7 @@ class WelcomeSlideController extends Controller
         $this->normalizeBooleanInput($request, 'aktif');
 
         $data = $request->validate([
-            'judul' => 'sometimes|nullable|string|max:60',
+            'judul' => ['sometimes', 'nullable', 'string', 'max:60', NoHtml::strict()],
             'aktif' => 'sometimes|boolean',
         ]);
 

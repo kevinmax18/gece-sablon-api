@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\StockItem;
+use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 
 /** Kelola stok: Admin dan Owner. */
@@ -16,8 +17,8 @@ class StockController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'name'         => 'required|string|max:100',
-            'unit'         => 'required|string|max:20',
+            'name'         => ['required', 'string', 'max:100', NoHtml::strict()],
+            'unit'         => ['required', 'string', 'max:20', NoHtml::strict()],
             'quantity'     => 'required|numeric|min:0',
             'min_quantity' => 'nullable|numeric|min:0',
         ]);
@@ -32,8 +33,8 @@ class StockController extends Controller
         $item = StockItem::findOrFail($id);
 
         $data = $request->validate([
-            'name'         => 'sometimes|string|max:100',
-            'unit'         => 'sometimes|string|max:20',
+            'name'         => ['sometimes', 'string', 'max:100', NoHtml::strict()],
+            'unit'         => ['sometimes', 'string', 'max:20', NoHtml::strict()],
             'quantity'     => 'sometimes|numeric|min:0',
             'min_quantity' => 'sometimes|numeric|min:0',
         ]);

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Category;
+use App\Rules\NoHtml;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CategoryRequest extends FormRequest
@@ -41,6 +42,7 @@ class CategoryRequest extends FormRequest
                 'string',
                 'min:2',
                 'max:40',
+                NoHtml::strict(),
                 function (string $attribute, mixed $value, \Closure $fail) use ($ignoreId) {
                     $q = Category::whereRaw('LOWER(nama) = ?', [mb_strtolower(trim((string) $value))]);
                     if ($ignoreId !== null) {
@@ -51,7 +53,7 @@ class CategoryRequest extends FormRequest
                     }
                 },
             ],
-            'catatan_ukuran' => ['nullable', 'string', 'max:120'],
+            'catatan_ukuran' => ['nullable', 'string', 'max:120', NoHtml::longText()],
         ];
     }
 }

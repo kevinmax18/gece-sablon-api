@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\CategoryColor;
+use App\Rules\NoHtml;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CategoryColorRequest extends FormRequest
@@ -40,6 +41,7 @@ class CategoryColorRequest extends FormRequest
                 'string',
                 'min:2',
                 'max:40',
+                NoHtml::strict(),
                 function (string $attribute, mixed $value, \Closure $fail) use ($categoryId, $ignoreColorId) {
                     $q = CategoryColor::where('category_id', $categoryId)
                         ->whereRaw('LOWER(nama) = ?', [mb_strtolower(trim((string) $value))]);

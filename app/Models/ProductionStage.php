@@ -8,5 +8,5 @@ class ProductionStage extends Model
 {
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = ['order_id', 'stage', 'seq', 'is_done', 'done_at', 'updated_by'];
 }

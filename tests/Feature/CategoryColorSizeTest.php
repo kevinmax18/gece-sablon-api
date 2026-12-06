@@ -173,14 +173,17 @@ class CategoryColorSizeTest extends TestCase
 
     private function createUser(string $role): User
     {
-        return User::create([
-            'name'      => ucfirst($role),
-            'email'     => $role.'@gece.test',
-            'phone'     => '08120000'.random_int(1000, 9999),
-            'password'  => 'password123',
-            'role'      => $role,
-            'is_active' => true,
+        $user = new User([
+            'name'     => ucfirst($role),
+            'email'    => $role.'@gece.test',
+            'phone'    => '08120000'.random_int(1000, 9999),
+            'password' => 'password123',
         ]);
+        $user->role = $role;
+        $user->is_active = true;
+        $user->save();
+
+        return $user;
     }
 
     public function test_public_categories_index_and_show_with_counts_and_sorted_sizes(): void

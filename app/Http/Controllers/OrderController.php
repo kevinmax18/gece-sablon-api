@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Transaction;
+use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -23,7 +24,14 @@ class OrderController extends Controller
         if ($user->role === 'customer') {
             $q->where('user_id', $user->id);
         } elseif ($request->filled('status')) {
-            $q->where('status', $request->query('status'));
+            $status = (string) $request->query('status');
+            if (! in_array($status, self::STATUSES, true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Filter status tidak valid.',
+                ], 422);
+            }
+            $q->where('status', $status);
         }
 
         return response()->json(['success' => true, 'data' => $q->paginate(20)]);
@@ -53,9 +61,9 @@ class OrderController extends Controller
             'size_id'        => 'required|integer|exists:category_sizes,id',
             'material_id'    => 'nullable|integer|exists:product_materials,id',
             'quantity'       => 'required|integer|min:1|max:999',
-            'notes'          => 'nullable|string|max:500',
-            'design'         => 'nullable|file|mimes:jpg,jpeg,png,webp|max:10240',
-            'customer_name'  => $manual ? 'required|string|max:100' : 'nullable',
+            'notes'          => ['nullable', 'string', 'max:500', NoHtml::longText()],
+            'design'         => 'bail|nullable|file|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:10240',
+            'customer_name'  => $manual ? ['required', 'string', 'max:100', NoHtml::strict()] : 'nullable',
             'customer_phone' => $manual ? 'required|string|max:20' : 'nullable',
         ]);
 
