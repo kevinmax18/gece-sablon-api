@@ -6,6 +6,7 @@ use App\Exceptions\EmailSendException;
 use App\Mail\PasswordChangedMail;
 use App\Models\EmailOtp;
 use App\Models\User;
+use App\Rules\InvalidPhone;
 use App\Rules\NoHtml;
 use App\Rules\StrongPassword;
 use App\Services\OtpService;
@@ -27,12 +28,15 @@ class AuthController extends Controller
     {
         $request->merge([
             'email' => $this->otpService->normalizeEmail($request->input('email')),
+            'phone' => is_string($request->input('phone'))
+                ? InvalidPhone::normalize($request->input('phone'))
+                : $request->input('phone'),
         ]);
 
         $data = $request->validate([
             'name'     => ['required', 'string', 'max:100', NoHtml::strict()],
             'email'    => 'required|email|max:150|unique:users,email',
-            'phone'    => 'required|string|max:20|unique:users,phone',
+            'phone'    => ['required', 'string', 'max:20', new InvalidPhone(), 'unique:users,phone'],
             'password' => ['required', 'string', new StrongPassword($request->input('email'))],
         ]);
 
@@ -297,9 +301,49 @@ class AuthController extends Controller
         return response()->json(['success' => true, 'message' => 'Logout berhasil.']);
     }
 
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'current_password' => ['required', 'string', 'current_password:sanctum'],
+            'password'         => ['required', 'string', 'confirmed', 'different:current_password', new StrongPassword($user->email)],
+        ]);
+
+        $user->password = $data['password'];
+        $user->save();
+
+        $currentTokenId = $user->currentAccessToken()?->id;
+        if ($currentTokenId !== null) {
+            $user->tokens()->whereKeyNot($currentTokenId)->delete();
+        }
+
+        try {
+            Mail::to($user->email)->send(new PasswordChangedMail());
+        } catch (\Throwable) {
+            // Kegagalan kirim email pemberitahuan tidak membatalkan perubahan kata sandi.
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diubah.',
+        ]);
+    }
+
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => $request->user()]);
+        $user = $request->user();
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'id'    => $user->id,
+                'name'  => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'role'  => $user->role,
+            ],
+        ]);
     }
 
     private function payload(User $user): array

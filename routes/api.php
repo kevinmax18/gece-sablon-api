@@ -33,6 +33,7 @@ Route::middleware('throttle:api-public')->group(function () {
 Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/password/change', [AuthController::class, 'changePassword']);
 
     // Pesanan (pelanggan: miliknya; admin/owner: semua)
     Route::get('/orders', [OrderController::class, 'index']);

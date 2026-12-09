@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\PasswordChangedMail;
 use App\Models\User;
+use App\Rules\InvalidPhone;
 use App\Rules\NoHtml;
 use App\Rules\StrongPassword;
 use Illuminate\Http\Request;
@@ -21,12 +22,15 @@ class AdminAccountController extends Controller
     {
         $request->merge([
             'email' => mb_strtolower(trim((string) $request->input('email', ''))),
+            'phone' => is_string($request->input('phone'))
+                ? InvalidPhone::normalize($request->input('phone'))
+                : $request->input('phone'),
         ]);
 
         $data = $request->validate([
             'name'     => ['required', 'string', 'max:100', NoHtml::strict()],
             'email'    => 'required|email|max:150|unique:users,email',
-            'phone'    => 'required|string|max:20|unique:users,phone',
+            'phone'    => ['required', 'string', 'max:20', new InvalidPhone(), 'unique:users,phone'],
             'password' => ['required', 'string', new StrongPassword($request->input('email'))],
         ]);
 
@@ -42,9 +46,15 @@ class AdminAccountController extends Controller
     {
         $admin = User::where('role', 'admin')->findOrFail($id);
 
+        if ($request->has('phone') && is_string($request->input('phone'))) {
+            $request->merge([
+                'phone' => InvalidPhone::normalize($request->input('phone')),
+            ]);
+        }
+
         $data = $request->validate([
             'name'      => ['sometimes', 'string', 'max:100', NoHtml::strict()],
-            'phone'     => 'sometimes|string|max:20|unique:users,phone,'.$admin->id,
+            'phone'     => ['sometimes', 'string', 'max:20', new InvalidPhone(), 'unique:users,phone,'.$admin->id],
             'password'  => ['sometimes', 'string', new StrongPassword($admin->email)],
             'is_active' => 'sometimes|boolean',
         ]);

@@ -8,6 +8,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -30,6 +31,33 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(fn (Request $request, \Throwable $e) => $request->is('api/*') || $request->expectsJson());
 
         $isApi = fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();
+
+        $exceptions->render(function (ValidationException $e, Request $request) use ($isApi) {
+            if ($isApi($request)) {
+                $errorCodes = [];
+                foreach ($e->validator->failed() as $field => $rules) {
+                    $codes = [];
+                    foreach (array_keys($rules) as $rule) {
+                        $codes[] = Str::snake(class_basename((string) $rule));
+                    }
+                    if ($codes !== []) {
+                        $errorCodes[$field] = array_values(array_unique($codes));
+                    }
+                }
+
+                foreach ($e->errors() as $field => $messages) {
+                    if (! isset($errorCodes[$field]) || $errorCodes[$field] === []) {
+                        $errorCodes[$field] = ['invalid'];
+                    }
+                }
+
+                return response()->json([
+                    'message'     => $e->getMessage(),
+                    'errors'      => $e->errors(),
+                    'error_codes' => (object) $errorCodes,
+                ], $e->status);
+            }
+        });
 
         $exceptions->render(function (AuthenticationException $e, Request $request) use ($isApi) {
             if ($isApi($request)) {
