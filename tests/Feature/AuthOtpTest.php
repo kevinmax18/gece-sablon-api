@@ -395,8 +395,40 @@ class AuthOtpTest extends TestCase
             'login' => 'ratelimit@example.com',
             'password' => 'Salah123',
         ]);
-        $throttled->assertStatus(429);
+        $throttled->assertStatus(429)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('code', 'RATE_LIMITED');
         $this->assertIsInt($throttled->json('retry_after'));
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/email/verify', [
+                'email' => 'ratelimit-verify@example.com',
+                'code' => '000000',
+            ])->assertStatus(422);
+        }
+
+        $verifyThrottled = $this->postJson('/api/email/verify', [
+            'email' => 'ratelimit-verify@example.com',
+            'code' => '000000',
+        ]);
+        $verifyThrottled->assertStatus(429)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('code', 'RATE_LIMITED');
+        $this->assertIsInt($verifyThrottled->json('retry_after'));
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/password/forgot', [
+                'email' => 'ratelimit-forgot@example.com',
+            ])->assertStatus(200);
+        }
+
+        $forgotThrottled = $this->postJson('/api/password/forgot', [
+            'email' => 'ratelimit-forgot@example.com',
+        ]);
+        $forgotThrottled->assertStatus(429)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('code', 'RATE_LIMITED');
+        $this->assertIsInt($forgotThrottled->json('retry_after'));
     }
 
     public function test_mail_failure_rolls_back_otp_and_returns_503(): void

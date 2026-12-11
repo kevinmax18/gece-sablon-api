@@ -7,10 +7,14 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -95,8 +99,32 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) use ($isApi) {
+            if ($isApi($request)) {
+                $retryAfter = max(1, (int) ($e->getHeaders()['Retry-After'] ?? 60));
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Terlalu banyak percobaan. Coba lagi nanti.',
+                    'code' => 'RATE_LIMITED',
+                    'retry_after' => $retryAfter,
+                ], 429, $e->getHeaders());
+            }
+        });
+
         $exceptions->render(function (\Throwable $e, Request $request) use ($isApi) {
-            if ($isApi($request) && ! ($e instanceof ValidationException) && ! config('app.debug')) {
+            if ($e instanceof HttpResponseException) {
+                return $e->getResponse();
+            }
+
+            if ($isApi($request) && ! ($e instanceof ValidationException) && ! ($e instanceof HttpExceptionInterface) && ! config('app.debug')) {
+                Log::error('Unhandled API exception', [
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                    'method' => $request->method(),
+                    'path' => $request->path(),
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Terjadi kesalahan pada server. Silakan coba lagi nanti.',

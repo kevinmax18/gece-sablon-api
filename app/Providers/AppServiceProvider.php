@@ -22,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $tooManyResponse = function (?string $code = null, string $message = 'Terlalu banyak percobaan. Silakan coba lagi nanti.') {
+        $tooManyResponse = function (?string $code = 'RATE_LIMITED', string $message = 'Terlalu banyak percobaan. Coba lagi nanti.') {
             return function (Request $request, array $headers) use ($code, $message) {
                 $retryAfter = max(1, (int) ($headers['Retry-After'] ?? 60));
                 $payload = [
