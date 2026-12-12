@@ -283,7 +283,7 @@ class AuthController extends Controller
         $user->tokens()->delete();
 
         try {
-            Mail::to($user->email)->send(new PasswordChangedMail());
+            Mail::to($user->email)->send(new PasswordChangedMail($user->role));
         } catch (\Throwable) {
             // Kegagalan kirim email pemberitahuan tidak membatalkan reset kata sandi.
         }
@@ -319,7 +319,7 @@ class AuthController extends Controller
         }
 
         try {
-            Mail::to($user->email)->send(new PasswordChangedMail());
+            Mail::to($user->email)->send(new PasswordChangedMail($user->role));
         } catch (\Throwable) {
             // Kegagalan kirim email pemberitahuan tidak membatalkan perubahan kata sandi.
         }

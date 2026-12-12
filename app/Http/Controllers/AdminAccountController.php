@@ -73,7 +73,7 @@ class AdminAccountController extends Controller
 
         if ($passwordChanged) {
             try {
-                Mail::to($admin->email)->send(new PasswordChangedMail());
+                Mail::to($admin->email)->send(new PasswordChangedMail($admin->role, true));
             } catch (\Throwable) {
                 // Kegagalan kirim email pemberitahuan tidak membatalkan perubahan kata sandi.
             }

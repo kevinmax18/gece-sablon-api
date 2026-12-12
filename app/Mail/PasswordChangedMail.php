@@ -8,6 +8,11 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class PasswordChangedMail extends Mailable
 {
+    public function __construct(
+        public string $role = 'customer',
+        public bool $resetByOwner = false,
+    ) {}
+
     public function envelope(): Envelope
     {
         return new Envelope(

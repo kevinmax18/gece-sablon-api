@@ -244,4 +244,24 @@ class PasswordPolicyTest extends TestCase
 
         Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail) => $mail->hasTo('resetuser@example.com'));
     }
+
+    public function test_password_changed_mail_content_by_role(): void
+    {
+        $customerMail = (new PasswordChangedMail('customer'))->render();
+        $this->assertStringNotContainsStringIgnoringCase('owner', $customerMail);
+        $this->assertStringContainsString('Lupa Kata Sandi', $customerMail);
+        $this->assertStringContainsString('kontak di aplikasi', $customerMail);
+
+        $adminMail = (new PasswordChangedMail('admin'))->render();
+        $this->assertStringContainsString('Owner', $adminMail);
+        $this->assertStringContainsString('Lupa Kata Sandi', $adminMail);
+
+        $adminResetByOwnerMail = (new PasswordChangedMail('admin', true))->render();
+        $this->assertStringContainsString('diatur ulang oleh Owner', $adminResetByOwnerMail);
+        $this->assertStringContainsString('Lupa Kata Sandi', $adminResetByOwnerMail);
+
+        $ownerMail = (new PasswordChangedMail('owner'))->render();
+        $this->assertStringContainsString('Lupa Kata Sandi', $ownerMail);
+        $this->assertStringContainsString('keamanan email Anda', $ownerMail);
+    }
 }
