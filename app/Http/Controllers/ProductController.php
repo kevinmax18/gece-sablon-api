@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\CategoryColor;
 use App\Models\CategorySize;
 use App\Models\Product;
+use App\Models\ProductAudit;
 use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +72,12 @@ class ProductController extends Controller
             return $product;
         });
 
+        $this->recordAudit($request, $product, 'CREATE', [
+            'nama'        => ['lama' => null, 'baru' => $product->name],
+            'harga_dasar' => ['lama' => null, 'baru' => (int) $product->base_price],
+            'aktif'       => ['lama' => null, 'baru' => (bool) $product->is_active],
+        ]);
+
         return response()->json([
             'success' => true,
             'message' => 'Produk dibuat.',
@@ -84,21 +91,39 @@ class ProductController extends Controller
         $data = $this->validateProduct($request, $product);
 
         $targetCategoryId = (int) ($data['category_id'] ?? $product->category_id);
+        $old = [
+            'nama'        => $product->name,
+            'harga_dasar' => (int) $product->base_price,
+            'aktif'       => (bool) $product->is_active,
+        ];
 
         DB::transaction(function () use ($product, $data, $targetCategoryId) {
             $product->update($this->productFields($data));
             $this->syncChildren($product, $data, $targetCategoryId);
         });
 
+        $fresh = $product->fresh();
+        $this->recordAudit($request, $fresh, 'UPDATE', [
+            'nama'        => ['lama' => $old['nama'], 'baru' => $fresh->name],
+            'harga_dasar' => ['lama' => $old['harga_dasar'], 'baru' => (int) $fresh->base_price],
+            'aktif'       => ['lama' => $old['aktif'], 'baru' => (bool) $fresh->is_active],
+        ]);
+
         return response()->json([
             'success' => true,
             'message' => 'Produk diperbarui.',
-            'data'    => $product->fresh()->load(self::RELATIONS),
+            'data'    => $fresh->load(self::RELATIONS),
         ]);
     }
 
-    public function destroy(Product $product)
+    public function destroy(Request $request, Product $product)
     {
+        $this->recordAudit($request, $product, 'DELETE', [
+            'nama'        => ['lama' => $product->name, 'baru' => null],
+            'harga_dasar' => ['lama' => (int) $product->base_price, 'baru' => null],
+            'aktif'       => ['lama' => (bool) $product->is_active, 'baru' => null],
+        ]);
+
         if ($product->image_path) {
             Storage::disk('public')->delete($product->image_path);
         }
@@ -120,6 +145,7 @@ class ProductController extends Controller
 
         $path = $request->file('image')->store('products', 'public');
         $product->update(['image_path' => $path]);
+        $this->recordAudit($request, $product, 'IMAGE_SET');
 
         return response()->json([
             'success' => true,
@@ -130,16 +156,33 @@ class ProductController extends Controller
         ]);
     }
 
-    public function destroyImage(Product $product)
+    public function destroyImage(Request $request, Product $product)
     {
         if ($product->image_path) {
             Storage::disk('public')->delete($product->image_path);
             $product->update(['image_path' => null]);
         }
 
+        $this->recordAudit($request, $product, 'IMAGE_DELETE');
+
         return response()->json([
             'success' => true,
             'message' => 'Gambar produk berhasil dihapus',
+        ]);
+    }
+
+    private function recordAudit(Request $request, Product $product, string $aksi, ?array $perubahan = null): void
+    {
+        $user = $request->user();
+
+        ProductAudit::create([
+            'product_id'  => $product->id,
+            'nama_produk' => $product->name,
+            'user_id'     => $user?->id,
+            'role'        => $user?->role ?? 'unknown',
+            'aksi'        => $aksi,
+            'perubahan'   => $perubahan,
+            'created_at'  => now(),
         ]);
     }
 

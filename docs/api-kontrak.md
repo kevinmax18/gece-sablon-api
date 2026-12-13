@@ -96,6 +96,13 @@ Dokumen ini mendefinisikan kontrak REST API dan skema database untuk fitur Tahap
 ## 2. Gambar Produk (`products.image_path`)
 
 ### 2.1 Unggah / Ganti Gambar Produk
+- **Metode & Path**: `GET /api/staff/products` (daftar semua produk aktif & nonaktif, `admin` & `owner`)
+- **Metode & Path**: `POST /api/staff/products` (tambah produk, `admin` & `owner`)
+- **Metode & Path**: `PUT /api/staff/products/{id}` (ubah produk, `admin` & `owner`)
+- **Metode & Path**: `POST /api/staff/products/{id}/image` (unggah/ganti gambar produk, `admin` & `owner`)
+- **Metode & Path**: `DELETE /api/staff/products/{id}/image` (hapus gambar produk, `admin` & `owner`)
+- **Metode & Path**: `DELETE /api/owner/products/{id}` (hapus produk, **hanya `owner`**; rute `/api/owner/products` lainnya tetap alias sementara untuk `owner`)
+
 - **Metode & Path**: `POST /api/owner/products/{id}/image`
 - **Peran yang Diizinkan**: `OWNER`
 - **Body (`multipart/form-data`)**:

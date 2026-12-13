@@ -11,7 +11,7 @@ Backend: Laravel + MySQL (repo gece-sablon-api). Aplikasi terhubung lewat REST A
 | Peran | Bottom navbar | Fokus |
 |-------|---------------|-------|
 | Pelanggan (dan tamu) | Beranda, Katalog, Pesan, Kontak | Melihat produk, membuat pesanan, melacak status, riwayat, menghubungi workshop |
-| Admin | Beranda, Pesanan, Proses, Akun | Operasional pesanan, produksi, QC, stok |
+| Admin | Beranda, Pesanan, Proses, Akun | Operasional pesanan, produksi, QC, stok, tambah/ubah produk |
 | Owner | Beranda, Pesanan, Proses, Keuangan, Akun | Pengawasan operasional, laporan, transaksi, pengaturan |
 
 Owner memiliki semua akses admin, ditambah keuangan, laporan, pengelolaan produk/harga/variasi, dan pengelolaan akun admin.
@@ -46,7 +46,7 @@ Akun admin dibuat oleh Owner lewat menu Kelola Akun Admin. Akun owner dibuat lan
 - Manajemen Pesanan dan Proses Workshop (pengawasan, sama seperti admin, tetapi dengan header milik owner).
 - Keuangan: Catat Pemasukan/Pengeluaran, Ringkasan Laba/Rugi, Detail Transaksi, Filter Periode.
 - Laporan/Ekspor: unduh PDF dan CSV (dibuka di Excel). XLSX asli ditunda sampai library disetujui
-- Kelola Produk, Harga & Variasi (warna, ukuran), termasuk gambar produk.
+- Kelola Produk, Harga & Variasi (warna, ukuran), termasuk gambar produk (Admin boleh tambah dan ubah produk serta gambar produk; hanya Owner yang boleh menghapus produk dan mengelola kategori/warna/ukuran kategori). Semua aksi staff pada produk dicatat di jejak audit (`product_audits`).
 - Kelola Akun Admin (termasuk menghapus akun admin).
 - Kelola info kontak workshop dan slide gambar halaman Welcome (sama seperti admin).
 - Akun: profil, pengaturan, logout.
@@ -326,3 +326,15 @@ Edit profil (semua peran yang login):
 6. Reset kata sandi memakai aturan kata sandi yang sudah ada (minimal 8 karakter, mengandung huruf dan angka) dan
    menutup semua sesi/perangkat lain di server.
 7. Tanpa penambahan library baru.
+
+## Aturan Tahap 12: pemesanan lebih sederhana dan ukuran sablon
+1. Pengisian pesanan digabung dalam satu layar form; Konfirmasi dan layar Pesanan Berhasil tetap ada. Satu pesanan
+   tetap satu produk dan satu ukuran baju.
+2. Ukuran sablon: KECIL (logo, maks. ± 10 × 10 cm), SEDANG (A4, maks. ± 21 × 29,7 cm), BESAR (A3, maks.
+   ± 29,7 × 42 cm). Wajib dipilih, tanpa pilihan bawaan. Disimpan pada item pesanan (order_items.ukuran_sablon);
+   pesanan lama bernilai kosong dan tampil "—".
+3. Ukuran sablon hanya informasi. Harga tetap = harga dasar + tambahan bahan + tambahan ukuran baju. Client belum
+   menetapkan aturan harga berdasarkan ukuran sablon.
+4. Posisi sablon dan detail lain ditulis pelanggan di catatan (opsional, maks 500). Aturan minimal salah satu dari
+   file desain atau catatan tetap berlaku. Pilihan area cetak tetap tidak diimplementasikan.
+5. Angka ukuran adalah patokan umum dan belum dikonfirmasi dengan owner.

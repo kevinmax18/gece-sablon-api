@@ -59,13 +59,21 @@ Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
         Route::put('/staff/welcome-slides/reorder', [WelcomeSlideController::class, 'reorder']);
         Route::put('/staff/welcome-slides/{welcomeSlide}', [WelcomeSlideController::class, 'update']);
         Route::delete('/staff/welcome-slides/{welcomeSlide}', [WelcomeSlideController::class, 'destroy']);
+
+        Route::get('/staff/products', [ProductController::class, 'ownerIndex']);
+        Route::post('/staff/products', [ProductController::class, 'store']);
+        Route::put('/staff/products/{product}', [ProductController::class, 'update']);
+        Route::post('/staff/products/{product}/image', [ProductController::class, 'uploadImage']);
+        Route::delete('/staff/products/{product}/image', [ProductController::class, 'destroyImage']);
     });
 
-    // ---- Owner saja (keuangan, produk, akun admin) ----
+    // ---- Owner saja (keuangan, hapus produk, kategori, akun admin) ----
     Route::middleware('role:owner')->group(function () {
+        // TODO: hapus alias /owner/products setelah Android diperbarui
         Route::get('/owner/products', [ProductController::class, 'ownerIndex']);
         Route::post('/owner/products', [ProductController::class, 'store']);
         Route::put('/owner/products/{product}', [ProductController::class, 'update']);
+        Route::delete('/owner/products/{product}', [ProductController::class, 'destroy']);
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{product}', [ProductController::class, 'update']);
         Route::delete('/products/{product}', [ProductController::class, 'destroy']);

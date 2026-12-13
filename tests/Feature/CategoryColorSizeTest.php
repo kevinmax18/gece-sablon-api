@@ -30,6 +30,7 @@ class CategoryColorSizeTest extends TestCase
 
     private function createTestSchema(): void
     {
+        Schema::dropIfExists('product_audits');
         Schema::dropIfExists('activity_logs');
         Schema::dropIfExists('production_stages');
         Schema::dropIfExists('order_items');
@@ -117,6 +118,17 @@ class CategoryColorSizeTest extends TestCase
             $table->string('name', 80);
             $table->unsignedBigInteger('extra_price')->default(0);
             $table->boolean('is_default')->default(false);
+        });
+
+        Schema::create('product_audits', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('product_id')->index();
+            $table->string('nama_produk');
+            $table->unsignedBigInteger('user_id')->nullable()->index();
+            $table->string('role', 32);
+            $table->string('aksi', 32);
+            $table->json('perubahan')->nullable();
+            $table->timestamp('created_at')->useCurrent();
         });
 
         Schema::create('orders', function (Blueprint $table) {
