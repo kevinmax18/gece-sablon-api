@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StockItem;
 use App\Rules\NoHtml;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
 
 /** Kelola stok: Admin dan Owner. */
@@ -24,6 +25,7 @@ class StockController extends Controller
         ]);
 
         $item = StockItem::create($data + ['updated_by' => $request->user()->id]);
+        app(NotificationService::class)->notifyStockLow($item, false);
 
         return response()->json(['success' => true, 'message' => 'Stok ditambahkan.', 'data' => $item], 201);
     }
@@ -39,7 +41,11 @@ class StockController extends Controller
             'min_quantity' => 'sometimes|numeric|min:0',
         ]);
 
+        $notifications = app(NotificationService::class);
+        $wasLow = $notifications->isStockLow($item);
+
         $item->update($data + ['updated_by' => $request->user()->id]);
+        $notifications->notifyStockLow($item->fresh(), $wasLow);
 
         return response()->json(['success' => true, 'message' => 'Stok diperbarui.', 'data' => $item]);
     }

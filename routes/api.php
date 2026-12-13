@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryColorController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CategorySizeController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
@@ -38,6 +39,11 @@ Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
     Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar']);
     Route::post('/password/change', [AuthController::class, 'changePassword']);
+
+    // Notifikasi dalam aplikasi
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
 
     // Pesanan (pelanggan: miliknya; admin/owner: semua)
     Route::get('/orders', [OrderController::class, 'index']);

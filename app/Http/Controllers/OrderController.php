@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Rules\NoHtml;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -125,6 +126,8 @@ class OrderController extends Controller
             return $order;
         });
 
+        app(NotificationService::class)->notifyOrderNew($order);
+
         return response()->json([
             'success' => true,
             'message' => 'Pesanan berhasil dikirim.',
@@ -144,6 +147,7 @@ class OrderController extends Controller
 
         $order->update(['status' => 'DIBATALKAN']);
         $this->log($order, $request->user()->name, 'Pesanan dibatalkan pelanggan');
+        app(NotificationService::class)->notifyOrderStatus($order, 'DITERIMA', 'DIBATALKAN');
 
         return response()->json(['success' => true, 'message' => 'Pesanan dibatalkan.', 'data' => $order]);
     }
@@ -156,6 +160,8 @@ class OrderController extends Controller
         if (in_array($order->status, ['SELESAI', 'DIBATALKAN'], true)) {
             return response()->json(['success' => false, 'message' => 'Pesanan sudah final.'], 422);
         }
+
+        $oldStatus = $order->status;
 
         DB::transaction(function () use ($order, $data, $request) {
             $order->update(['status' => $data['status']]);
@@ -175,6 +181,8 @@ class OrderController extends Controller
             }
         });
 
+        app(NotificationService::class)->notifyOrderStatus($order, $oldStatus, $data['status']);
+
         return response()->json(['success' => true, 'message' => 'Status diperbarui.', 'data' => $order->fresh()]);
     }
 
@@ -193,6 +201,8 @@ class OrderController extends Controller
         if (in_array($order->status, ['SELESAI', 'DIBATALKAN'], true)) {
             return response()->json(['success' => false, 'message' => 'Pesanan sudah final.'], 422);
         }
+
+        $oldStatus = $order->status;
 
         DB::transaction(function () use ($order, $data, $request) {
             foreach ($data['stages'] ?? [] as $s) {
@@ -216,7 +226,10 @@ class OrderController extends Controller
             $this->log($order, $request->user()->name, 'Tahapan produksi diperbarui');
         });
 
-        return response()->json(['success' => true, 'message' => 'Tahapan disimpan.', 'data' => $order->fresh()->load('stages')]);
+        $freshOrder = $order->fresh()->load('stages');
+        app(NotificationService::class)->notifyOrderStatus($freshOrder, $oldStatus, $freshOrder->status);
+
+        return response()->json(['success' => true, 'message' => 'Tahapan disimpan.', 'data' => $freshOrder]);
     }
 
     private function log(Order $order, string $actor, string $action): void

@@ -732,3 +732,41 @@ Menghapus foto profil dari storage dan mengatur `users.avatar_path` menjadi `nul
 
 ### Migrasi
 - `2026_12_13_000002_add_avatar_path_to_users_table.php`: menambah kolom `users.avatar_path` (`string`, nullable, setelah `phone`).
+
+## Tahap 14: Notifikasi Dalam Aplikasi
+Semua endpoint memerlukan `auth:sanctum` dan `throttle:api-auth`, serta hanya mengakses notifikasi milik pengguna dari token.
+
+### 1. `GET /api/notifications`
+Mengambil daftar notifikasi milik pengguna (terbaru dulu, maksimal 50) beserta jumlah yang belum dibaca.
+- **Respons 200:**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": 1,
+        "type": "ORDER_STATUS",
+        "data": { "order_code": "ORD-20261214-001", "status": "SEDANG_DIPROSES" },
+        "order_id": 12,
+        "read_at": null,
+        "created_at": "2026-12-14T01:00:00.000000Z"
+      }
+    ],
+    "unread_count": 1
+  }
+  ```
+- **Respons 401:** Unauthenticated.
+
+### 2. `POST /api/notifications/{id}/read`
+Menandai satu notifikasi milik pengguna sebagai sudah dibaca.
+- **Respons 200:** `{ "success": true, "message": "Notifikasi ditandai sudah dibaca." }`
+- **Respons 404:** Notifikasi tidak ditemukan atau milik pengguna lain.
+- **Respons 401:** Unauthenticated.
+
+### 3. `POST /api/notifications/read-all`
+Menandai semua notifikasi milik pengguna yang belum dibaca sebagai sudah dibaca.
+- **Respons 200:** `{ "success": true, "message": "Semua notifikasi ditandai sudah dibaca." }`
+- **Respons 401:** Unauthenticated.
+
+### Migrasi
+- `2026_12_14_000001_create_notifications_table.php`: membuat tabel `notifications` (`id`, `user_id`, `type`, `data`, `order_id`, `read_at`, `timestamps`, index `(user_id, read_at)`).

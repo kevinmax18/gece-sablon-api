@@ -338,3 +338,13 @@ Edit profil (semua peran yang login):
 4. Posisi sablon dan detail lain ditulis pelanggan di catatan (opsional, maks 500). Aturan minimal salah satu dari
    file desain atau catatan tetap berlaku. Pilihan area cetak tetap tidak diimplementasikan.
 5. Angka ukuran adalah patokan umum dan belum dikonfirmasi dengan owner.
+
+## Aturan Tahap 14: Notifikasi Dalam Aplikasi (Backend)
+1. Tabel `notifications` menyimpan notifikasi per pengguna (`user_id`, `type`, `data` JSON, `order_id` nullable, `read_at` nullable, `timestamps`, index `(user_id, read_at)`). Tanpa push/Firebase.
+2. Pemicu notifikasi:
+   - `ORDER_NEW`: dikirim ke semua `admin` dan `owner` aktif saat pesanan baru dibuat (`data`: `order_code`).
+   - `ORDER_STATUS`: dikirim ke pemilik pesanan (`orders.user_id`) saat status pesanan berubah (`data`: `order_code`, `status`). Tidak dikirim jika status tidak berubah atau pesanan manual tanpa akun pelanggan (`user_id` null).
+   - `ORDER_CANCELLED`: dikirim ke pemilik pesanan saat pesanan dibatalkan (`data`: `order_code`, `status`).
+   - `STOCK_LOW`: dikirim ke semua `admin` dan `owner` aktif hanya saat stok baru melewati batas menipis (`min_quantity > 0` dan `quantity <= min_quantity`, sebelumnya tidak menipis) (`data`: `item_name`, `jumlah`).
+3. Payload `data` tidak boleh memuat nama, no HP, email, atau nominal.
+4. Kegagalan membuat notifikasi dicatat sebagai peringatan dan tidak membatalkan transaksi pesanan, produksi, atau stok.
