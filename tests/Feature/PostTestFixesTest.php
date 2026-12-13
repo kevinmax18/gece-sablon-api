@@ -277,7 +277,7 @@ class PostTestFixesTest extends TestCase
             ->assertJsonPath('error_codes.password', ['confirmed']);
     }
 
-    public function test_me_returns_only_id_name_email_phone_and_role(): void
+    public function test_me_returns_only_id_name_email_phone_role_and_avatar_path(): void
     {
         $user = $this->makeUser('Budi', 'budi.me@example.com', '081200004001', 'StrongPass1!', 'customer');
         $token = $user->createToken('android')->plainTextToken;
@@ -294,11 +294,12 @@ class PostTestFixesTest extends TestCase
                     'email' => 'budi.me@example.com',
                     'phone' => '081200004001',
                     'role' => 'customer',
+                    'avatar_path' => null,
                 ],
             ]);
 
         $keys = array_keys($resp->json('data'));
         sort($keys);
-        $this->assertSame(['email', 'id', 'name', 'phone', 'role'], $keys);
+        $this->assertSame(['avatar_path', 'email', 'id', 'name', 'phone', 'role'], $keys);
     }
 }

@@ -337,11 +337,12 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'data'    => [
-                'id'    => $user->id,
-                'name'  => $user->name,
-                'email' => $user->email,
-                'phone' => $user->phone,
-                'role'  => $user->role,
+                'id'          => $user->id,
+                'name'        => $user->name,
+                'email'       => $user->email,
+                'phone'       => $user->phone,
+                'role'        => $user->role,
+                'avatar_path' => $user->avatar_path,
             ],
         ]);
     }

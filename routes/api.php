@@ -7,6 +7,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CategorySizeController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\WelcomeSlideController;
@@ -33,6 +34,9 @@ Route::middleware('throttle:api-public')->group(function () {
 Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/profile', [ProfileController::class, 'update']);
+    Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
+    Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar']);
     Route::post('/password/change', [AuthController::class, 'changePassword']);
 
     // Pesanan (pelanggan: miliknya; admin/owner: semua)
