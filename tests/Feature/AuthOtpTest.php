@@ -431,6 +431,34 @@ class AuthOtpTest extends TestCase
         $this->assertIsInt($forgotThrottled->json('retry_after'));
     }
 
+    public function test_login_rate_limiter_returns_429_with_file_cache_and_debug_false(): void
+    {
+        config([
+            'cache.default' => 'file',
+            'app.debug' => false,
+        ]);
+        Cache::store('file')->flush();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/login', [
+                'login' => 'ratelimit-file@example.com',
+                'password' => 'Salah123',
+            ])->assertStatus(401);
+        }
+
+        $throttled = $this->postJson('/api/login', [
+            'login' => 'ratelimit-file@example.com',
+            'password' => 'Salah123',
+        ]);
+
+        $throttled->assertStatus(429)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('code', 'RATE_LIMITED');
+        $this->assertIsString($throttled->json('message'));
+        $this->assertIsInt($throttled->json('retry_after'));
+        $this->assertGreaterThanOrEqual(1, $throttled->json('retry_after'));
+    }
+
     public function test_mail_failure_rolls_back_otp_and_returns_503(): void
     {
         Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP down'));
