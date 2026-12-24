@@ -296,7 +296,9 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        $user->currentAccessToken()->delete();
+        $user->deviceTokens()->delete();
 
         return response()->json(['success' => true, 'message' => 'Logout berhasil.']);
     }

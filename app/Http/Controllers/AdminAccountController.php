@@ -71,6 +71,10 @@ class AdminAccountController extends Controller
             $admin->tokens()->delete();
         }
 
+        if (! $admin->is_active) {
+            $admin->deviceTokens()->delete();
+        }
+
         if ($passwordChanged) {
             try {
                 Mail::to($admin->email)->send(new PasswordChangedMail($admin->role, true));

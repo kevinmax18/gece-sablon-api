@@ -770,3 +770,67 @@ Menandai semua notifikasi milik pengguna yang belum dibaca sebagai sudah dibaca.
 
 ### Migrasi
 - `2026_12_14_000001_create_notifications_table.php`: membuat tabel `notifications` (`id`, `user_id`, `type`, `data`, `order_id`, `read_at`, `timestamps`, index `(user_id, read_at)`).
+
+---
+
+## Tahap 16 (7E): Push Notifikasi FCM (`device_tokens`)
+Semua endpoint memerlukan `auth:sanctum` dan `throttle:api-auth`. Token perangkat tidak dicatat di log dan tidak dikembalikan di respons.
+
+### 1. `POST /api/device-tokens`
+Mendaftarkan atau memperbarui token perangkat FCM milik pengguna yang sedang login.
+- **Body (`application/json`):**
+  ```json
+  {
+    "token": "<fcm-registration-token>",
+    "platform": "android"
+  }
+  ```
+- **Validasi:**
+  - `token`: wajib, string, maks 512 karakter.
+  - `platform`: wajib, string, nilai harus `"android"`.
+- **Perilaku:**
+  - Upsert berdasarkan `token`. Jika `token` sebelumnya milik pengguna lain, kepemilikan dipindahkan ke pengguna saat ini.
+  - Memperbarui `last_used_at` ke waktu sekarang.
+  - Maksimal 10 token per pengguna; jika melebihi, token dengan `last_used_at` paling lama dihapus.
+- **Respons `200 OK`:**
+  ```json
+  {
+    "success": true,
+    "message": "Token perangkat disimpan."
+  }
+  ```
+- **Kode Error:** `401` (belum login), `422` (validasi gagal).
+
+### 2. `DELETE /api/device-tokens`
+Menghapus token perangkat milik pengguna yang sedang login.
+- **Body (`application/json`):**
+  ```json
+  {
+    "token": "<fcm-registration-token>"
+  }
+  ```
+- **Validasi:** `token` wajib, string, maks 512 karakter.
+- **Perilaku:** Hanya menghapus jika `token` milik pengguna dari bearer token. Tetap mengembalikan `200 OK` jika token tidak ditemukan atau milik pengguna lain.
+- **Respons `200 OK`:**
+  ```json
+  {
+    "success": true,
+    "message": "Token perangkat dihapus."
+  }
+  ```
+- **Kode Error:** `401` (belum login), `422` (validasi gagal).
+
+### Perilaku Tambahan
+- **Logout (`POST /api/logout`)**: menghapus semua `device_tokens` milik pengguna tersebut.
+- **Penonaktifan Admin (`PUT /api/owner/admins/{id}` dengan `is_active: false`)**: menghapus semua `device_tokens` milik admin tersebut.
+- **Format Push FCM v1 (Data-Only, tanpa blok `notification`):**
+  - `ORDER_NEW`: `type`, `order_code`, `order_id`, `notification_id`
+  - `ORDER_STATUS`: `type`, `order_code`, `order_id`, `status`, `notification_id`
+  - `ORDER_CANCELLED`: `type`, `order_code`, `order_id`, `status`, `notification_id`
+  - `STOCK_LOW`: `type`, `item_name`, `jumlah`, `notification_id`
+  - Semua nilai `data` berupa string; `android.priority = "HIGH"`, `android.ttl = "86400s"`.
+  - Token yang ditolak FCM dengan `UNREGISTERED` atau `NOT_FOUND` dihapus otomatis dari `device_tokens`.
+  - Bila `FIREBASE_CREDENTIALS` atau `FIREBASE_PROJECT_ID` kosong atau file tidak ada, pengiriman dilewati diam-diam.
+
+### Migrasi
+- `2026_12_24_000001_create_device_tokens_table.php`: membuat tabel `device_tokens` (`id`, `user_id` FK cascade ke `users`, `token` string(512) unik, `platform` string(16), `last_used_at` nullable, `timestamps`, index `(user_id, last_used_at)`).

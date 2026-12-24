@@ -88,7 +88,7 @@ order_items, production_stages, activity_logs, stock_items, transactions, person
 - workshop_settings (BARU): key, value (info kontak workshop; satu baris per kunci)
 - welcome_slides (BARU): id, image_path, judul (opsional), urutan, aktif
 - notifications (BARU): id, user_id, tipe, judul, isi, order_id (opsional), dibaca_pada, dibuat_pada
-- device_tokens (hanya bila push dikerjakan): id, user_id, token_fcm, platform, diperbarui_pada
+- `device_tokens` (Tahap 7E/16): `id`, `user_id` (FK ke `users`, `cascadeOnDelete`), `token` (`string(512)` unik), `platform` (`string(16)`), `last_used_at`, `timestamps`
 - password_reset_tokens (Tahap 10: token/OTP reset kata sandi)
 - email_otps (Tahap 10: kode OTP verifikasi email dan reset kata sandi, 6 digit, berlaku 10 menit)
 - personal_access_tokens: dipakai juga untuk daftar sesi/perangkat (nama perangkat, terakhir dipakai)
@@ -348,3 +348,14 @@ Edit profil (semua peran yang login):
    - `STOCK_LOW`: dikirim ke semua `admin` dan `owner` aktif hanya saat stok baru melewati batas menipis (`min_quantity > 0` dan `quantity <= min_quantity`, sebelumnya tidak menipis) (`data`: `item_name`, `jumlah`).
 3. Payload `data` tidak boleh memuat nama, no HP, email, atau nominal.
 4. Kegagalan membuat notifikasi dicatat sebagai peringatan dan tidak membatalkan transaksi pesanan, produksi, atau stok.
+
+## Aturan Tahap 7E / Tahap 16: Push Notifikasi FCM (Backend)
+1. Tabel `device_tokens`: `id`, `user_id` (FK ke `users`, `cascadeOnDelete`), `token` (`string(512)` unik), `platform` (`string(16)`), `last_used_at` (nullable), `timestamps`, index `(user_id, last_used_at)`.
+2. Konfigurasi dari environment: `FIREBASE_CREDENTIALS` (path file service account JSON di luar repo) dan `FIREBASE_PROJECT_ID`. Jika salah satu kosong atau file tidak ada/tidak terbaca, pengiriman push dilewati diam-diam.
+3. Endpoint manajemen token (`auth:sanctum`, `throttle:api-auth`):
+   - `POST /api/device-tokens`: upsert berdasarkan `token` (memindahkan kepemilikan jika sebelumnya milik pengguna lain), `platform` bernilai `"android"`, maksimal 10 token per pengguna (yang terlama dibuang).
+   - `DELETE /api/device-tokens`: hanya menghapus token milik pengguna itu sendiri; tetap `200 OK` bila tidak ditemukan.
+   - Token tidak boleh dicatat di log. Logout dan penonaktifan akun menghapus semua token perangkat pengguna tersebut.
+4. Pengiriman lewat `App\Services\FcmSender` (tanpa paket PHP tambahan): JWT RS256 dengan `openssl_sign`, ditukar ke OAuth2 access token (`scope: https://www.googleapis.com/auth/firebase.messaging`), di-cache selama 55 menit, dikirim ke FCM HTTP v1 (`messages:send`).
+5. Pesan hanya berupa `data` (tanpa blok `notification`), semua nilai berupa string, `android.priority = HIGH`, `android.ttl = 86400s` (1 hari), timeout pendek. Token dengan respons `UNREGISTERED` atau `NOT_FOUND` dihapus dari tabel. Log hanya kode status HTTP tanpa token/kredensial.
+6. Pemicu di `NotificationService`: setiap notifikasi dalam aplikasi dikirim sebagai push setelah respons kembali ke klien (`afterResponse`) dengan `data`: `type`, `order_code` (bila ada), `order_id` (bila ada), `item_name` & `jumlah` (`STOCK_LOW`), `status` (`ORDER_STATUS` / `ORDER_CANCELLED`), dan `notification_id`. Tanpa nama, no HP, email, atau nominal. Kegagalan push tidak membatalkan pesanan, produksi, stok, atau notifikasi dalam aplikasi.

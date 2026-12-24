@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryColorController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CategorySizeController;
+use App\Http\Controllers\DeviceTokenController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
@@ -44,6 +45,10 @@ Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+
+    // Token perangkat push FCM
+    Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
+    Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
 
     // Pesanan (pelanggan: miliknya; admin/owner: semua)
     Route::get('/orders', [OrderController::class, 'index']);

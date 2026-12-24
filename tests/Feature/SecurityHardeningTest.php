@@ -41,6 +41,7 @@ class SecurityHardeningTest extends TestCase
     private function createTestSchema(): void
     {
         foreach ([
+            'device_tokens',
             'email_otps',
             'personal_access_tokens',
             'activity_logs',
@@ -77,6 +78,9 @@ class SecurityHardeningTest extends TestCase
 
         $otpMigration = require database_path('migrations/2026_12_06_000001_add_email_verification_and_email_otps_table.php');
         $otpMigration->up();
+
+        $deviceTokensMigration = require database_path('migrations/2026_12_24_000001_create_device_tokens_table.php');
+        $deviceTokensMigration->up();
 
         Schema::create('categories', function (Blueprint $table) {
             $table->id();

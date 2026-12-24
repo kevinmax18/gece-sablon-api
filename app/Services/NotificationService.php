@@ -18,18 +18,21 @@ class NotificationService
                 return;
             }
 
-            $now = now();
-            $rows = array_map(fn (int $userId) => [
-                'user_id'    => $userId,
-                'type'       => 'ORDER_NEW',
-                'data'       => json_encode(['order_code' => $order->code]),
-                'order_id'   => $order->id,
-                'read_at'    => null,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ], $staffIds);
+            foreach ($staffIds as $userId) {
+                $notification = Notification::create([
+                    'user_id'  => $userId,
+                    'type'     => 'ORDER_NEW',
+                    'data'     => ['order_code' => $order->code],
+                    'order_id' => $order->id,
+                ]);
 
-            Notification::insert($rows);
+                $this->dispatchPush($userId, [
+                    'type'            => 'ORDER_NEW',
+                    'order_code'      => $order->code,
+                    'order_id'        => $order->id,
+                    'notification_id' => $notification->id,
+                ]);
+            }
         });
     }
 
@@ -42,7 +45,7 @@ class NotificationService
         $this->safeRun(function () use ($order, $newStatus) {
             $type = $newStatus === 'DIBATALKAN' ? 'ORDER_CANCELLED' : 'ORDER_STATUS';
 
-            Notification::create([
+            $notification = Notification::create([
                 'user_id'  => $order->user_id,
                 'type'     => $type,
                 'data'     => [
@@ -50,6 +53,14 @@ class NotificationService
                     'status'     => $newStatus,
                 ],
                 'order_id' => $order->id,
+            ]);
+
+            $this->dispatchPush((int) $order->user_id, [
+                'type'            => $type,
+                'order_code'      => $order->code,
+                'order_id'        => $order->id,
+                'status'          => $newStatus,
+                'notification_id' => $notification->id,
             ]);
         });
     }
@@ -66,21 +77,24 @@ class NotificationService
                 return;
             }
 
-            $now = now();
-            $rows = array_map(fn (int $userId) => [
-                'user_id'    => $userId,
-                'type'       => 'STOCK_LOW',
-                'data'       => json_encode([
-                    'item_name' => $item->name,
-                    'jumlah'    => $item->quantity,
-                ]),
-                'order_id'   => null,
-                'read_at'    => null,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ], $staffIds);
+            foreach ($staffIds as $userId) {
+                $notification = Notification::create([
+                    'user_id'  => $userId,
+                    'type'     => 'STOCK_LOW',
+                    'data'     => [
+                        'item_name' => $item->name,
+                        'jumlah'    => $item->quantity,
+                    ],
+                    'order_id' => null,
+                ]);
 
-            Notification::insert($rows);
+                $this->dispatchPush($userId, [
+                    'type'            => 'STOCK_LOW',
+                    'item_name'       => $item->name,
+                    'jumlah'          => $item->quantity,
+                    'notification_id' => $notification->id,
+                ]);
+            }
         });
     }
 
@@ -98,6 +112,14 @@ class NotificationService
             ->where('is_active', true)
             ->pluck('id')
             ->all();
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function dispatchPush(int $userId, array $payload): void
+    {
+        dispatch(static function () use ($userId, $payload) {
+            app(FcmSender::class)->sendToUser($userId, $payload);
+        })->afterResponse();
     }
 
     private function safeRun(callable $callback): void
