@@ -1,0 +1,558 @@
+{
+  "info": {
+    "name": "GeCe Sablon API — Smoke Test (Gelombang 1)",
+    "description": "Koleksi smoke test otomatis untuk endpoint utama dan Gelombang 1 (sesi perangkat, hapus akun pelanggan, aturan nomor HP workshop). Seluruh akun dan token memakai placeholder variabel lingkungan.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Autentikasi & Publik",
+      "item": [
+        {
+          "name": "GET Workshop Contact (Publik)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Bentuk respons valid', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.have.property('no_whatsapp');",
+                  "});",
+                  "if (body.data && body.data.no_whatsapp) {",
+                  "  pm.environment.set('workshop_whatsapp', body.data.no_whatsapp);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/workshop-contact"
+          }
+        },
+        {
+          "name": "POST Register (Nomor WA Workshop -> 422 PHONE_RESERVED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('Kode error PHONE_RESERVED', () => pm.expect(body.code).to.eql('PHONE_RESERVED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Uji Reserved\",\n  \"email\": \"reserved.smoke@example.test\",\n  \"phone\": \"{{workshop_whatsapp}}\",\n  \"password\": \"StrongPass1!\"\n}"
+            },
+            "url": "{{base_url}}/api/register"
+          }
+        },
+        {
+          "name": "POST Login Customer (device_name kustom)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Token dan user ada', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.user).to.have.property('role');",
+                  "});",
+                  "pm.environment.set('customer_token', body.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\",\n  \"device_name\": \"Postman Smoke 1\"\n}"
+            },
+            "url": "{{base_url}}/api/login"
+          }
+        },
+        {
+          "name": "POST Login Customer Kedua (device_name default)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('customer_token_second', body.data.token);",
+                  "pm.environment.set('customer_session_second_id', body.data.token.split('|')[0]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/login"
+          }
+        },
+        {
+          "name": "POST Login Customer (device_name HTML -> 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('Validasi device_name', () => pm.expect(body.errors).to.have.property('device_name'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\",\n  \"device_name\": \"<b>HTML</b>\"\n}"
+            },
+            "url": "{{base_url}}/api/login"
+          }
+        },
+        {
+          "name": "POST Login Staff (Admin/Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Role admin atau owner', () => pm.expect(['admin', 'owner']).to.include(body.data.user.role));",
+                  "pm.environment.set('staff_token', body.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\",\n  \"device_name\": \"Postman Staff\"\n}"
+            },
+            "url": "{{base_url}}/api/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sesi Perangkat",
+      "item": [
+        {
+          "name": "GET Sessions (Tanpa Token -> 401)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"] } }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/sessions"
+          }
+        },
+        {
+          "name": "GET Sessions (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Daftar sesi valid tanpa token rahasia', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an('array').and.not.empty;",
+                  "  const first = body.data[0];",
+                  "  pm.expect(first).to.have.all.keys('id', 'device_name', 'last_used_at', 'is_current');",
+                  "  pm.expect(first).to.not.have.property('token');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/sessions"
+          }
+        },
+        {
+          "name": "DELETE Session By ID (Cabut Sesi Kedua)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/sessions/{{customer_session_second_id}}"
+          }
+        },
+        {
+          "name": "DELETE All Other Sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('revoked_count bertipe number', () => pm.expect(body.data.revoked_count).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/sessions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Aturan Nomor HP Workshop",
+      "item": [
+        {
+          "name": "PUT Profile Customer (WA Workshop -> 422 PHONE_RESERVED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Code PHONE_RESERVED', () => pm.expect(pm.response.json().code).to.eql('PHONE_RESERVED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Uji Customer\",\n  \"phone\": \"{{workshop_whatsapp}}\"\n}"
+            },
+            "url": "{{base_url}}/api/profile"
+          }
+        },
+        {
+          "name": "PUT Workshop Contact (Nomor Pelanggan -> 422 PHONE_IN_USE_BY_ACCOUNT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Code PHONE_IN_USE_BY_ACCOUNT', () => pm.expect(pm.response.json().code).to.eql('PHONE_IN_USE_BY_ACCOUNT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama_workshop\": \"GeCe Screen Printing\",\n  \"no_whatsapp\": \"{{customer_phone}}\",\n  \"alamat\": \"Jl. Uji Smoke No. 1\",\n  \"jam_operasional\": \"Senin - Sabtu, 09.00 - 17.00\"\n}"
+            },
+            "url": "{{base_url}}/api/staff/workshop-contact"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Alur Pesanan, Proses & Notifikasi",
+      "item": [
+        {
+          "name": "GET Products (Publik)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Daftar produk tersedia', () => pm.expect(body.data).to.be.an('array'));",
+                  "if (body.data && body.data.length > 0) {",
+                  "  const p = body.data[0];",
+                  "  pm.environment.set('product_id', p.id);",
+                  "  if (p.colors && p.colors.length > 0) pm.environment.set('color_id', p.colors[0].id);",
+                  "  if (p.sizes && p.sizes.length > 0) pm.environment.set('size_id', p.sizes[0].id);",
+                  "  if (p.materials && p.materials.length > 0) pm.environment.set('material_id', p.materials[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/products"
+          }
+        },
+        {
+          "name": "POST Order (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Status awal DITERIMA', () => pm.expect(body.data.status).to.eql('DITERIMA'));",
+                  "pm.environment.set('order_id', body.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": {{product_id}},\n  \"color_id\": {{color_id}},\n  \"size_id\": {{size_id}},\n  \"material_id\": {{material_id}},\n  \"quantity\": 1,\n  \"notes\": \"Smoke test order\"\n}"
+            },
+            "url": "{{base_url}}/api/orders"
+          }
+        },
+        {
+          "name": "PUT Order Status -> SEDANG_DIPROSES (Staff)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status berubah ke SEDANG_DIPROSES', () => pm.expect(pm.response.json().data.status).to.eql('SEDANG_DIPROSES'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SEDANG_DIPROSES\"\n}"
+            },
+            "url": "{{base_url}}/api/orders/{{order_id}}/status"
+          }
+        },
+        {
+          "name": "GET Notifications (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Struktur notifikasi valid', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an('array');",
+                  "  pm.expect(body).to.have.property('unread_count');",
+                  "});",
+                  "if (body.data && body.data.length > 0) {",
+                  "  pm.environment.set('notification_id', body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/notifications"
+          }
+        },
+        {
+          "name": "POST Mark All Notifications Read (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/notifications/read-all"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Hapus Akun Pelanggan",
+      "item": [
+        {
+          "name": "DELETE /api/me (Staff -> 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{staff_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/me"
+          }
+        },
+        {
+          "name": "DELETE /api/me (Customer password salah -> 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error pada field password', () => pm.expect(pm.response.json().errors).to.have.property('password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"SALAH_PASSWORD\"\n}"
+            },
+            "url": "{{base_url}}/api/me"
+          }
+        },
+        {
+          "name": "DELETE /api/me (Customer dengan pesanan aktif -> 409 ACCOUNT_HAS_ACTIVE_ORDERS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Code ACCOUNT_HAS_ACTIVE_ORDERS', () => pm.expect(body.code).to.eql('ACCOUNT_HAS_ACTIVE_ORDERS'));",
+                  "pm.test('active_orders_count > 0', () => pm.expect(body.active_orders_count).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/me"
+          }
+        }
+      ]
+    }
+  ]
+}

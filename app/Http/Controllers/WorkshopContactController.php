@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Models\WorkshopSetting;
+use App\Rules\InvalidPhone;
 use App\Rules\NoHtml;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +35,7 @@ class WorkshopContactController extends Controller
     {
         if ($request->has('no_whatsapp')) {
             $request->merge([
-                'no_whatsapp' => $this->normalizePhone((string) $request->input('no_whatsapp')),
+                'no_whatsapp' => InvalidPhone::normalize((string) $request->input('no_whatsapp')),
             ]);
         }
 
@@ -46,6 +48,22 @@ class WorkshopContactController extends Controller
             'tautan_peta'     => 'nullable|url|max:255',
             'instagram'       => ['nullable', 'string', 'max:60', NoHtml::strict()],
         ]);
+
+        $normalizedWa = $data['no_whatsapp'];
+        $inUseByCustomer = User::where('role', 'customer')
+            ->get(['phone'])
+            ->contains(fn (User $u) => InvalidPhone::normalize($u->phone) === $normalizedWa);
+
+        if ($inUseByCustomer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp ini sedang digunakan oleh akun pelanggan.',
+                'code'    => 'PHONE_IN_USE_BY_ACCOUNT',
+                'errors'  => [
+                    'no_whatsapp' => ['Nomor WhatsApp ini sedang digunakan oleh akun pelanggan.'],
+                ],
+            ], 422);
+        }
 
         DB::transaction(function () use ($data) {
             foreach (self::KEYS as $key) {
@@ -73,15 +91,5 @@ class WorkshopContactController extends Controller
         }
 
         return $result;
-    }
-
-    private function normalizePhone(string $raw): string
-    {
-        $digits = preg_replace('/[^0-9]/', '', $raw) ?? '';
-        if (str_starts_with($digits, '62')) {
-            $digits = '0'.substr($digits, 2);
-        }
-
-        return $digits;
     }
 }

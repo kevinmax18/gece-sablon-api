@@ -249,16 +249,17 @@ class PasswordPolicyTest extends TestCase
     {
         $customerMail = (new PasswordChangedMail('customer'))->render();
         $this->assertStringNotContainsStringIgnoringCase('owner', $customerMail);
+        $this->assertStringNotContainsStringIgnoringCase('workshop', $customerMail);
         $this->assertStringContainsString('Lupa Kata Sandi', $customerMail);
-        $this->assertStringContainsString('kontak di aplikasi', $customerMail);
+        $this->assertStringContainsString('semua perangkat otomatis keluar', $customerMail);
 
         $adminMail = (new PasswordChangedMail('admin'))->render();
         $this->assertStringContainsString('Owner', $adminMail);
-        $this->assertStringContainsString('Lupa Kata Sandi', $adminMail);
+        $this->assertStringContainsString('hubungi Owner', $adminMail);
 
         $adminResetByOwnerMail = (new PasswordChangedMail('admin', true))->render();
         $this->assertStringContainsString('diatur ulang oleh Owner', $adminResetByOwnerMail);
-        $this->assertStringContainsString('Lupa Kata Sandi', $adminResetByOwnerMail);
+        $this->assertStringContainsString('hubungi Owner', $adminResetByOwnerMail);
 
         $ownerMail = (new PasswordChangedMail('owner'))->render();
         $this->assertStringContainsString('Lupa Kata Sandi', $ownerMail);

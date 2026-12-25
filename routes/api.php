@@ -10,6 +10,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\WelcomeSlideController;
@@ -36,10 +37,16 @@ Route::middleware('throttle:api-public')->group(function () {
 Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::delete('/me', [AuthController::class, 'destroyMe'])->middleware('role:customer');
     Route::put('/profile', [ProfileController::class, 'update']);
     Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
     Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar']);
     Route::post('/password/change', [AuthController::class, 'changePassword']);
+
+    // Sesi perangkat (semua peran yang login)
+    Route::get('/sessions', [SessionController::class, 'index']);
+    Route::delete('/sessions/{id}', [SessionController::class, 'destroy'])->whereNumber('id');
+    Route::delete('/sessions', [SessionController::class, 'destroyOthers']);
 
     // Notifikasi dalam aplikasi
     Route::get('/notifications', [NotificationController::class, 'index']);

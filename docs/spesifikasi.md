@@ -283,6 +283,22 @@ Edit profil (semua peran yang login):
 - Push saat aplikasi tertutup (FCM) ditunda ke Tahap 7E dan butuh persetujuan terpisah, karena memerlukan project
   Firebase, file google-services.json, dan akun layanan di server.
 
+## Aturan Gelombang 1 (Backend Laravel)
+1. **Sesi perangkat (`personal_access_tokens`)**:
+   - `POST /api/login` menerima `device_name` opsional (maks 60 karakter, tanpa HTML, bawaan `"Android"`) sebagai nama token.
+   - Semua peran yang login dapat mengelola sesi lewat `GET /api/sessions`, `DELETE /api/sessions/{id}` (hanya selain sesi saat ini; milik orang lain `404`), dan `DELETE /api/sessions` (cabut semua sesi selain sesi saat ini, mengembalikan `revoked_count`).
+2. **Hapus akun pelanggan (`DELETE /api/me`)**:
+   - Hanya `customer` (`admin` dan `owner` ditolak `403`). Wajib menyertakan `password` yang benar (`422` bila salah).
+   - Ditolak `409` dengan `code: ACCOUNT_HAS_ACTIVE_ORDERS` dan `active_orders_count` jika masih ada pesanan selain `SELESAI` dan `DIBATALKAN`.
+   - Jika berhasil: menghapus token Sanctum, `device_tokens`, `notifications`, `email_otps`, file avatar, dan akun. Pesanan lama tetap disimpan dengan `orders.user_id = null` (migrasi baru nullable dengan `nullOnDelete`) dan salinan nama/no HP pelanggan.
+3. **Aturan nomor HP workshop**:
+   - Nomor HP akun `customer` tidak boleh sama (setelah normalisasi `InvalidPhone::normalize`) dengan `workshop_settings.no_whatsapp`. Ditolak `422` `code: PHONE_RESERVED` di `POST /api/register` dan `PUT /api/profile`. Akun `admin` dan `owner` tetap diperbolehkan.
+   - Saat staf mengubah kontak workshop (`PUT /api/staff/workshop-contact`) ke nomor yang sedang dipakai akun `customer`, ditolak `422` `code: PHONE_IN_USE_BY_ACCOUNT`.
+4. **Surel "kata sandi diubah"**:
+   - Pelanggan: arahkan memakai "Lupa Kata Sandi" di layar masuk untuk membuat kata sandi baru (semua perangkat otomatis keluar); tanpa menyuruh menghubungi owner atau workshop.
+   - Admin: hubungi Owner.
+   - Owner: pakai "Lupa Kata Sandi" dan periksa keamanan email.
+
 ## Aturan Tahap 7E: lanjutan (dapat ditunda)
 - Push notifikasi (FCM): hanya setelah disetujui. Aplikasi mendaftarkan token perangkat setelah login dan menghapusnya
   saat logout; izin notifikasi diminta di Android 13 ke atas; isi push sama dengan notifikasi dalam aplikasi dan tidak

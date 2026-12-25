@@ -834,3 +834,94 @@ Menghapus token perangkat milik pengguna yang sedang login.
 
 ### Migrasi
 - `2026_12_24_000001_create_device_tokens_table.php`: membuat tabel `device_tokens` (`id`, `user_id` FK cascade ke `users`, `token` string(512) unik, `platform` string(16), `last_used_at` nullable, `timestamps`, index `(user_id, last_used_at)`).
+
+---
+
+## Gelombang 1 — Sesi Perangkat, Hapus Akun Pelanggan, Aturan Nomor HP Workshop
+
+### 1. Login (`POST /api/login`) — Tambahan Field Opsional
+- Field opsional baru pada body: `device_name` (`nullable|string|max:60`, tanpa HTML, bawaan `"Android"`), dipakai sebagai nama token Sanctum.
+- Bentuk respons login tidak berubah.
+
+### 2. Daftar Sesi Perangkat (`GET /api/sessions`)
+- **Peran:** Semua peran yang login (`auth:sanctum`, `throttle:api-auth`).
+- **Respons `200 OK`:**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": 12,
+        "device_name": "Pixel 8 Pro",
+        "last_used_at": "2026-12-25T07:00:00.000000Z",
+        "is_current": true
+      }
+    ]
+  }
+  ```
+- **Kode Error:** `401` (tanpa token).
+
+### 3. Cabut Satu Sesi (`DELETE /api/sessions/{id}`)
+- **Peran:** Semua peran yang login (`auth:sanctum`, `throttle:api-auth`).
+- **Perilaku:** Mencabut satu sesi milik pengguna selain sesi saat ini.
+- **Respons `200 OK`:** `{ "success": true, "message": "Sesi perangkat berhasil dicabut." }`
+- **Kode Error:** `401`, `404` (tidak ditemukan / milik orang lain), `422` (`CANNOT_REVOKE_CURRENT_SESSION` jika `{id}` adalah sesi saat ini).
+
+### 4. Cabut Semua Sesi Lain (`DELETE /api/sessions`)
+- **Peran:** Semua peran yang login (`auth:sanctum`, `throttle:api-auth`).
+- **Respons `200 OK`:**
+  ```json
+  {
+    "success": true,
+    "message": "Semua sesi perangkat lain berhasil dicabut.",
+    "data": {
+      "revoked_count": 2
+    }
+  }
+  ```
+- **Kode Error:** `401`.
+
+### 5. Hapus Akun Pelanggan (`DELETE /api/me`)
+- **Peran:** Hanya `customer` (`admin` dan `owner`: `403`).
+- **Body (`application/json`):** `{ "password": "<kata-sandi-saat-ini>" }`
+- **Perilaku:**
+  - Ditolak `409 Conflict` bila masih ada pesanan berstatus selain `SELESAI` dan `DIBATALKAN`:
+    ```json
+    {
+      "success": false,
+      "message": "Akun tidak dapat dihapus karena masih memiliki 2 pesanan aktif.",
+      "code": "ACCOUNT_HAS_ACTIVE_ORDERS",
+      "active_orders_count": 2
+    }
+    ```
+  - Bila lolos: mengatur `orders.user_id = null` (pesanan lama tetap ada dengan salinan nama dan no HP), menghapus `notifications`, `email_otps`, `device_tokens`, `personal_access_tokens`, file avatar di disk `public`, dan baris `users`.
+- **Respons `200 OK`:** `{ "success": true, "message": "Akun berhasil dihapus." }`
+- **Kode Error:** `401`, `403`, `409` (`ACCOUNT_HAS_ACTIVE_ORDERS`), `422` (`password` kosong atau salah).
+
+### 6. Aturan Nomor HP Workshop
+- `POST /api/register` dan `PUT /api/profile` (hanya `customer`): bila nomor HP setelah normalisasi (`InvalidPhone::normalize`) sama dengan `workshop_settings.no_whatsapp`, ditolak `422`:
+  ```json
+  {
+    "success": false,
+    "message": "Nomor HP ini tidak dapat digunakan untuk akun pelanggan.",
+    "code": "PHONE_RESERVED",
+    "errors": {
+      "phone": ["Nomor HP ini tidak dapat digunakan untuk akun pelanggan."]
+    }
+  }
+  ```
+- Akun `admin` dan `owner` boleh menggunakan nomor WhatsApp workshop.
+- `PUT /api/staff/workshop-contact`: bila `no_whatsapp` setelah normalisasi sama dengan nomor HP akun `customer` mana pun, ditolak `422`:
+  ```json
+  {
+    "success": false,
+    "message": "Nomor WhatsApp ini sedang digunakan oleh akun pelanggan.",
+    "code": "PHONE_IN_USE_BY_ACCOUNT",
+    "errors": {
+      "no_whatsapp": ["Nomor WhatsApp ini sedang digunakan oleh akun pelanggan."]
+    }
+  }
+  ```
+
+### Migrasi Baru
+- `2026_12_25_000001_make_orders_user_id_nullable_null_on_delete.php`: mengubah `orders.user_id` menjadi `nullable` dengan foreign key `ON DELETE SET NULL` (`nullOnDelete`).

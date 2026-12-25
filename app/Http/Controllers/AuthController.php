@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Exceptions\EmailSendException;
 use App\Mail\PasswordChangedMail;
 use App\Models\EmailOtp;
+use App\Models\Notification;
+use App\Models\Order;
 use App\Models\User;
+use App\Models\WorkshopSetting;
 use App\Rules\InvalidPhone;
 use App\Rules\NoHtml;
 use App\Rules\StrongPassword;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
@@ -39,6 +43,18 @@ class AuthController extends Controller
             'phone'    => ['required', 'string', 'max:20', new InvalidPhone(), 'unique:users,phone'],
             'password' => ['required', 'string', new StrongPassword($request->input('email'))],
         ]);
+
+        $workshopWhatsapp = WorkshopSetting::normalizedWhatsapp();
+        if ($workshopWhatsapp !== null && $data['phone'] === $workshopWhatsapp) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor HP ini tidak dapat digunakan untuk akun pelanggan.',
+                'code'    => 'PHONE_RESERVED',
+                'errors'  => [
+                    'phone' => ['Nomor HP ini tidak dapat digunakan untuk akun pelanggan.'],
+                ],
+            ], 422);
+        }
 
         try {
             $resendAfter = DB::transaction(function () use ($data) {
@@ -76,8 +92,9 @@ class AuthController extends Controller
         ]);
 
         $data = $request->validate([
-            'login'    => 'required|email',
-            'password' => 'required|string',
+            'login'       => 'required|email',
+            'password'    => 'required|string',
+            'device_name' => ['nullable', 'string', 'max:60', NoHtml::strict()],
         ]);
 
         $user = User::where('email', $data['login'])->first();
@@ -111,10 +128,14 @@ class AuthController extends Controller
             ], 403);
         }
 
+        $deviceName = isset($data['device_name']) && trim($data['device_name']) !== ''
+            ? trim($data['device_name'])
+            : 'Android';
+
         return response()->json([
             'success' => true,
             'message' => 'Login berhasil.',
-            'data'    => $this->payload($user),
+            'data'    => $this->payload($user, $deviceName),
         ]);
     }
 
@@ -349,10 +370,60 @@ class AuthController extends Controller
         ]);
     }
 
-    private function payload(User $user): array
+    /** Pelanggan menghapus akunnya sendiri. Admin & Owner ditolak 403 oleh middleware role:customer. */
+    public function destroyMe(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if ($user->role !== 'customer') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki akses ke data ini.',
+            ], 403);
+        }
+
+        $request->validate([
+            'password' => ['required', 'string', 'current_password:sanctum'],
+        ]);
+
+        $activeOrdersCount = Order::where('user_id', $user->id)
+            ->whereNotIn('status', ['SELESAI', 'DIBATALKAN'])
+            ->count();
+
+        if ($activeOrdersCount > 0) {
+            return response()->json([
+                'success'             => false,
+                'message'             => "Akun tidak dapat dihapus karena masih memiliki {$activeOrdersCount} pesanan aktif.",
+                'code'                => 'ACCOUNT_HAS_ACTIVE_ORDERS',
+                'active_orders_count' => $activeOrdersCount,
+            ], 409);
+        }
+
+        $avatarPath = $user->avatar_path;
+
+        DB::transaction(function () use ($user) {
+            Order::where('user_id', $user->id)->update(['user_id' => null]);
+            Notification::where('user_id', $user->id)->delete();
+            EmailOtp::where('user_id', $user->id)->delete();
+            $user->deviceTokens()->delete();
+            $user->tokens()->delete();
+            $user->delete();
+        });
+
+        if ($avatarPath) {
+            Storage::disk('public')->delete($avatarPath);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Akun berhasil dihapus.',
+        ]);
+    }
+
+    private function payload(User $user, string $deviceName = 'Android'): array
     {
         return [
-            'token' => $user->createToken('android', ['*'], now()->addDays(7))->plainTextToken,
+            'token' => $user->createToken($deviceName, ['*'], now()->addDays(7))->plainTextToken,
             'user'  => $user,
         ];
     }

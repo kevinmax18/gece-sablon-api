@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\WorkshopSetting;
 use App\Rules\InvalidPhone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,20 @@ class ProfileController extends Controller
                 Rule::unique('users', 'phone')->ignore($user->id),
             ],
         ]);
+
+        if ($user->role === 'customer') {
+            $workshopWhatsapp = WorkshopSetting::normalizedWhatsapp();
+            if ($workshopWhatsapp !== null && $data['phone'] === $workshopWhatsapp) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Nomor HP ini tidak dapat digunakan untuk akun pelanggan.',
+                    'code'    => 'PHONE_RESERVED',
+                    'errors'  => [
+                        'phone' => ['Nomor HP ini tidak dapat digunakan untuk akun pelanggan.'],
+                    ],
+                ], 422);
+            }
+        }
 
         $user->forceFill([
             'name'  => trim($data['name']),
