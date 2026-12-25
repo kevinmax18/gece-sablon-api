@@ -34,6 +34,7 @@ class CategoryColorSizeTest extends TestCase
         Schema::dropIfExists('activity_logs');
         Schema::dropIfExists('production_stages');
         Schema::dropIfExists('order_items');
+        Schema::dropIfExists('print_sizes');
         Schema::dropIfExists('orders');
         Schema::dropIfExists('product_materials');
         Schema::dropIfExists('product_sizes');
@@ -162,6 +163,9 @@ class CategoryColorSizeTest extends TestCase
             $table->unsignedInteger('quantity');
             $table->unsignedBigInteger('unit_price');
         });
+
+        $printSizesMigration = require database_path('migrations/2026_12_26_000001_create_print_sizes_table.php');
+        $printSizesMigration->up();
 
         Schema::create('production_stages', function (Blueprint $table) {
             $table->id();
@@ -458,34 +462,39 @@ class CategoryColorSizeTest extends TestCase
         $product->sizes()->create(['category_size_id' => $s1->id, 'label' => 'XXL', 'extra_price' => 5000]);
         $mat = $product->materials()->create(['name' => 'Heavyweight 20s', 'extra_price' => 10000, 'is_default' => true]);
 
+        $printSizeId = DB::table('print_sizes')->where('nama', 'Sedang')->value('id');
+
         // Warna kategori yang bukan milik produk -> 422
         $this->actingAs($customer)
             ->postJson('/api/orders', [
-                'product_id'  => $product->id,
-                'color_id'    => $cOther->id,
-                'size_id'     => $s1->id,
-                'material_id' => $mat->id,
-                'quantity'    => 2,
-                'notes'       => 'Cetak dada kiri',
+                'product_id'    => $product->id,
+                'color_id'      => $cOther->id,
+                'size_id'       => $s1->id,
+                'print_size_id' => $printSizeId,
+                'material_id'   => $mat->id,
+                'quantity'      => 2,
+                'notes'         => 'Cetak dada kiri',
             ])
             ->assertUnprocessable();
 
         // Pesanan valid: 65000 + 10000 + 5000 = 80000 * 2 = 160000
         $orderRes = $this->actingAs($customer)
             ->postJson('/api/orders', [
-                'product_id'  => $product->id,
-                'color_id'    => $c1->id,
-                'size_id'     => $s1->id,
-                'material_id' => $mat->id,
-                'quantity'    => 2,
-                'notes'       => 'Cetak dada kiri',
+                'product_id'    => $product->id,
+                'color_id'      => $c1->id,
+                'size_id'       => $s1->id,
+                'print_size_id' => $printSizeId,
+                'material_id'   => $mat->id,
+                'quantity'      => 2,
+                'notes'         => 'Cetak dada kiri',
             ])
             ->assertCreated();
 
         $orderRes->assertJsonPath('data.total_price', 160000)
             ->assertJsonPath('data.items.0.unit_price', 80000)
             ->assertJsonPath('data.items.0.color_name', 'Hitam')
-            ->assertJsonPath('data.items.0.size_label', 'XXL');
+            ->assertJsonPath('data.items.0.size_label', 'XXL')
+            ->assertJsonPath('data.items.0.ukuran_sablon', 'Sedang');
 
         // Staff manual order (/api/staff/orders)
         $this->actingAs($admin)
@@ -493,6 +502,7 @@ class CategoryColorSizeTest extends TestCase
                 'product_id'     => $product->id,
                 'color_id'       => $c1->id,
                 'size_id'        => $s1->id,
+                'print_size_id'  => $printSizeId,
                 'material_id'    => $mat->id,
                 'quantity'       => 1,
                 'notes'          => 'Manual',

@@ -52,7 +52,7 @@ class DeviceTokenAndFcmTest extends TestCase
     private function createTestSchema(): void
     {
         foreach ([
-            'device_tokens', 'notifications', 'activity_logs', 'production_stages', 'order_items',
+            'device_tokens', 'notifications', 'activity_logs', 'production_stages', 'order_items', 'print_sizes',
             'orders', 'stock_items', 'product_sizes', 'product_colors', 'product_materials', 'products',
             'category_sizes', 'category_colors', 'categories', 'personal_access_tokens', 'users',
         ] as $table) {
@@ -184,6 +184,9 @@ class DeviceTokenAndFcmTest extends TestCase
             $table->integer('quantity');
             $table->integer('unit_price');
         });
+
+        $printSizesMigration = require database_path('migrations/2026_12_26_000001_create_print_sizes_table.php');
+        $printSizesMigration->up();
 
         Schema::create('production_stages', function (Blueprint $table) {
             $table->id();
@@ -461,12 +464,13 @@ class DeviceTokenAndFcmTest extends TestCase
         // 1. ORDER_NEW ke admin
         Sanctum::actingAs($customer);
         $res = $this->postJson('/api/orders', [
-            'product_id'  => $product->id,
-            'material_id' => $material->id,
-            'color_id'    => $color->id,
-            'size_id'     => $size->id,
-            'quantity'    => 2,
-            'notes'       => 'Sablon depan',
+            'product_id'    => $product->id,
+            'material_id'   => $material->id,
+            'color_id'      => $color->id,
+            'size_id'       => $size->id,
+            'print_size_id' => 1,
+            'quantity'      => 2,
+            'notes'         => 'Sablon depan',
         ])->assertStatus(201);
         $orderId = $res->json('data.id');
         $orderCode = $res->json('data.code');
@@ -656,12 +660,13 @@ class DeviceTokenAndFcmTest extends TestCase
 
         Sanctum::actingAs($customer);
         $res = $this->postJson('/api/orders', [
-            'product_id'  => $product->id,
-            'material_id' => $material->id,
-            'color_id'    => $color->id,
-            'size_id'     => $size->id,
-            'quantity'    => 1,
-            'notes'       => 'Cek gagal fcm',
+            'product_id'    => $product->id,
+            'material_id'   => $material->id,
+            'color_id'      => $color->id,
+            'size_id'       => $size->id,
+            'print_size_id' => 1,
+            'quantity'      => 1,
+            'notes'         => 'Cek gagal fcm',
         ])->assertStatus(201);
 
         $orderId = $res->json('data.id');

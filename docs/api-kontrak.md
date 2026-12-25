@@ -925,3 +925,101 @@ Menghapus token perangkat milik pengguna yang sedang login.
 
 ### Migrasi Baru
 - `2026_12_25_000001_make_orders_user_id_nullable_null_on_delete.php`: mengubah `orders.user_id` menjadi `nullable` dengan foreign key `ON DELETE SET NULL` (`nullOnDelete`).
+
+---
+
+## Gelombang 2 — Ukuran Sablon (`print_sizes`)
+
+Ukuran sablon hanyalah **informasi** pesanan dan **tidak** memengaruhi perhitungan harga (client maupun server).
+
+### 1. Daftar Ukuran Sablon Aktif (`GET /api/print-sizes`)
+- **Peran:** Semua peran yang login (`auth:sanctum`, `throttle:api-auth`).
+- **Perilaku:** Mengembalikan hanya ukuran sablon dengan `aktif = true`, diurutkan berdasarkan `urutan` menaik.
+- **Respons `200 OK`:**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": 1,
+        "nama": "Kecil",
+        "keterangan": null,
+        "urutan": 1,
+        "aktif": true,
+        "created_at": "2026-12-26T00:00:00.000000Z",
+        "updated_at": "2026-12-26T00:00:00.000000Z"
+      }
+    ]
+  }
+  ```
+- **Kode Error:** `401` (tanpa token).
+
+### 2. Daftar Semua Ukuran Sablon (`GET /api/owner/print-sizes`)
+- **Peran:** Hanya `owner` (`auth:sanctum`, `throttle:api-auth`, `role:owner`).
+- **Perilaku:** Mengembalikan seluruh ukuran sablon (aktif dan nonaktif), diurutkan berdasarkan `urutan` menaik.
+- **Kode Error:** `401`, `403`.
+
+### 3. Tambah Ukuran Sablon (`POST /api/owner/print-sizes`)
+- **Peran:** Hanya `owner`.
+- **Body (`application/json`):**
+  ```json
+  {
+    "nama": "Jumbo",
+    "keterangan": "Opsional maks 80 karakter",
+    "aktif": true
+  }
+  ```
+- **Validasi:**
+  - `nama`: wajib, string, 2–30 karakter, tanpa HTML, unik tanpa membedakan huruf besar-kecil.
+  - `keterangan`: opsional (`nullable`), string, maks 80 karakter, tanpa HTML.
+  - `aktif`: opsional (`boolean`, bawaan `true`).
+- **Respons `201 Created`:** Mengembalikan objek `data` ukuran sablon yang baru dibuat.
+- **Kode Error:** `401`, `403`, `422` (validasi kolom `errors` dan `error_codes`).
+
+### 4. Ubah Urutan Ukuran Sablon (`PUT /api/owner/print-sizes/reorder`)
+- **Catatan rute:** Didaftarkan **sebelum** `PUT /api/owner/print-sizes/{printSize}`.
+- **Peran:** Hanya `owner`.
+- **Body (`application/json`):**
+  ```json
+  {
+    "ids": [3, 1, 2]
+  }
+  ```
+- **Validasi:** `ids` wajib array minimal 1 item; setiap elemen integer unik (`distinct`) dan ada di `print_sizes.id`.
+- **Respons `200 OK`:** Mengembalikan seluruh daftar ukuran sablon yang sudah terurut.
+- **Kode Error:** `401`, `403`, `422`.
+
+### 5. Ubah Ukuran Sablon (`PUT /api/owner/print-sizes/{id}`)
+- **Peran:** Hanya `owner`.
+- **Body (`application/json`):** Sama seperti tambah (`nama` wajib; `keterangan`, `aktif` opsional).
+- **Aturan:** Menonaktifkan ukuran aktif terakhir ditolak `422` dengan:
+  ```json
+  {
+    "success": false,
+    "message": "Minimal harus ada satu ukuran sablon aktif.",
+    "code": "LAST_ACTIVE_PRINT_SIZE"
+  }
+  ```
+- **Respons `200 OK`:** Mengembalikan objek `data` yang diperbarui.
+- **Kode Error:** `401`, `403`, `404`, `422` (validasi atau `LAST_ACTIVE_PRINT_SIZE`).
+
+### 6. Hapus Ukuran Sablon (`DELETE /api/owner/print-sizes/{id}`)
+- **Peran:** Hanya `owner`.
+- **Aturan:**
+  - Menghapus ukuran aktif terakhir ditolak `422` (`code: LAST_ACTIVE_PRINT_SIZE`).
+  - Menghapus ukuran yang sudah dipakai pesanan diperbolehkan: `order_items.print_size_id` berubah menjadi `null` (`nullOnDelete`), sedangkan `order_items.ukuran_sablon` tetap menyimpan salinan nama.
+- **Respons `200 OK`:** `{ "success": true, "message": "Ukuran sablon berhasil dihapus." }`
+- **Kode Error:** `401`, `403`, `404`, `422` (`LAST_ACTIVE_PRINT_SIZE`).
+
+### 7. Perubahan Pemesanan (`POST /api/orders` & `POST /api/staff/orders`)
+- **Field wajib baru pada body:** `print_size_id` (`required|integer`, harus ada di `print_sizes.id` dengan `aktif = true`).
+- **Validasi gagal:** `422` dengan `errors.print_size_id` dan `error_codes.print_size_id` (`required` / `integer` / `exists`).
+- **Harga:** TIDAK berubah (`harga dasar + tambahan ukuran baju + tambahan bahan`).
+- **Respons pesanan & detail (`GET /api/orders`, `GET /api/orders/{id}`):** Setiap item menyertakan `print_size_id` (nullable) dan `ukuran_sablon` (nullable, salinan nama). Pesanan lama bernilai `null`.
+- **Catatan rilis:** API dan aplikasi harus diperbarui bersamaan, karena aplikasi lama belum mengirim `print_size_id`.
+
+### Migrasi Baru
+- `2026_12_26_000001_create_print_sizes_table.php`:
+  - Membuat tabel `print_sizes` (`id`, `nama` string 30 unik, `keterangan` string 80 nullable, `urutan` unsigned int, `aktif` boolean, `timestamps`, index `(aktif, urutan)`).
+  - Seed awal: `Kecil`, `Sedang`, `Besar` (`keterangan = null`, `urutan = 1, 2, 3`, `aktif = true`).
+  - Menambah kolom `order_items.print_size_id` (nullable FK ke `print_sizes.id`, `nullOnDelete`) dan `order_items.ukuran_sablon` (string 30 nullable).

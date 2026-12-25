@@ -8,6 +8,7 @@ use App\Http\Controllers\CategorySizeController;
 use App\Http\Controllers\DeviceTokenController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PrintSizeController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SessionController;
@@ -56,6 +57,9 @@ Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
     // Token perangkat push FCM
     Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
     Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
+
+    // Ukuran sablon aktif (semua peran yang login)
+    Route::get('/print-sizes', [PrintSizeController::class, 'index']);
 
     // Pesanan (pelanggan: miliknya; admin/owner: semua)
     Route::get('/orders', [OrderController::class, 'index']);
@@ -119,6 +123,12 @@ Route::middleware(['auth:sanctum', 'throttle:api-auth'])->group(function () {
         Route::post('/finance/transactions', [TransactionController::class, 'store']);
         Route::put('/finance/transactions/{id}', [TransactionController::class, 'update']);
         Route::delete('/finance/transactions/{id}', [TransactionController::class, 'destroy']);
+
+        Route::get('/owner/print-sizes', [PrintSizeController::class, 'ownerIndex']);
+        Route::post('/owner/print-sizes', [PrintSizeController::class, 'store']);
+        Route::put('/owner/print-sizes/reorder', [PrintSizeController::class, 'reorder']);
+        Route::put('/owner/print-sizes/{printSize}', [PrintSizeController::class, 'update']);
+        Route::delete('/owner/print-sizes/{printSize}', [PrintSizeController::class, 'destroy']);
 
         Route::get('/owner/admins', [AdminAccountController::class, 'index']);
         Route::post('/owner/admins', [AdminAccountController::class, 'store']);

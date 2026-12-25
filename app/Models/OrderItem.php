@@ -15,6 +15,8 @@ class OrderItem extends Model
         'material_name',
         'color_name',
         'size_label',
+        'print_size_id',
+        'ukuran_sablon',
         'quantity',
         'unit_price',
     ];

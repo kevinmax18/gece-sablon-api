@@ -299,6 +299,24 @@ Edit profil (semua peran yang login):
    - Admin: hubungi Owner.
    - Owner: pakai "Lupa Kata Sandi" dan periksa keamanan email.
 
+## Aturan Gelombang 2 (Backend Laravel): Ukuran Sablon
+1. **Tabel `print_sizes`**:
+   - Kolom: `id`, `nama` (`string(30)` unik tanpa membedakan huruf besar-kecil), `keterangan` (`string(80)` nullable), `urutan`, `aktif`, `timestamps`.
+   - Seed awal: `Kecil`, `Sedang`, `Besar` (tanpa keterangan; tidak mengarang ukuran cm).
+2. **Kolom baru pada `order_items`**:
+   - `print_size_id` (`nullable`, FK ke `print_sizes.id`, `nullOnDelete`, tanpa cascade) dan `ukuran_sablon` (`string(30)` nullable, salinan nama). Pesanan lama tetap `null`.
+3. **Aturan bisnis**:
+   - Ukuran sablon hanyalah informasi pesanan dan TIDAK masuk perhitungan harga (client maupun server).
+   - `GET /api/print-sizes` (semua peran login): hanya yang aktif, urut berdasarkan `urutan`.
+   - Endpoint kelola khusus `OWNER`: `GET /api/owner/print-sizes`, `POST /api/owner/print-sizes`, `PUT /api/owner/print-sizes/reorder` (sebelum `/{id}`, body `ids` berurutan), `PUT /api/owner/print-sizes/{id}`, `DELETE /api/owner/print-sizes/{id}`.
+   - Validasi: `nama` 2–30 karakter tanpa HTML dan unik case-insensitive; `keterangan` maks 80 karakter tanpa HTML.
+   - Minimal 1 ukuran sablon aktif harus selalu tersisa; menonaktifkan atau menghapus yang terakhir ditolak `422` (`code: LAST_ACTIVE_PRINT_SIZE`).
+   - Menghapus diperbolehkan; pesanan lama tetap menyimpan salinan `ukuran_sablon`.
+4. **Pemesanan**:
+   - `POST /api/orders` dan `POST /api/staff/orders` mewajibkan `print_size_id` yang ada dan aktif (`422` dengan `error_codes` bila kosong/tidak valid).
+   - Respons dan detail pesanan (pelanggan & staf) menyertakan `ukuran_sablon` pada setiap item.
+   - Catatan rilis: API dan aplikasi harus diperbarui bersamaan, karena aplikasi lama belum mengirim `print_size_id`.
+
 ## Aturan Tahap 7E: lanjutan (dapat ditunda)
 - Push notifikasi (FCM): hanya setelah disetujui. Aplikasi mendaftarkan token perangkat setelah login dan menghapusnya
   saat logout; izin notifikasi diminta di Android 13 ke atas; isi push sama dengan notifikasi dalam aplikasi dan tidak

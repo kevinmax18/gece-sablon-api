@@ -47,6 +47,7 @@ class SecurityHardeningTest extends TestCase
             'activity_logs',
             'production_stages',
             'order_items',
+            'print_sizes',
             'orders',
             'transactions',
             'stock_items',
@@ -177,6 +178,9 @@ class SecurityHardeningTest extends TestCase
             $table->unsignedInteger('unit_price');
         });
 
+        $printSizesMigration = require database_path('migrations/2026_12_26_000001_create_print_sizes_table.php');
+        $printSizesMigration->up();
+
         Schema::create('production_stages', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->constrained('orders')->cascadeOnDelete();
@@ -273,6 +277,7 @@ class SecurityHardeningTest extends TestCase
                 'product_id' => $product->id,
                 'color_id' => $color->id,
                 'size_id' => $size->id,
+                'print_size_id' => 1,
                 'quantity' => 1,
                 'notes' => 'Tolong sablon <b>tebal</b>',
             ])->assertStatus(422)->assertJsonValidationErrors(['notes']);
@@ -555,6 +560,7 @@ class SecurityHardeningTest extends TestCase
                 'product_id' => $product->id,
                 'color_id' => $color->id,
                 'size_id' => $size->id,
+                'print_size_id' => 1,
                 'quantity' => 1,
                 'design' => $svg,
             ], ['Accept' => 'application/json']);

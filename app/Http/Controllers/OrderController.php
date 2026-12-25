@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Order;
+use App\Models\PrintSize;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Rules\NoHtml;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
@@ -60,6 +62,11 @@ class OrderController extends Controller
             'product_id'     => 'required|integer|exists:products,id',
             'color_id'       => 'required|integer|exists:category_colors,id',
             'size_id'        => 'required|integer|exists:category_sizes,id',
+            'print_size_id'  => [
+                'required',
+                'integer',
+                Rule::exists('print_sizes', 'id')->where(fn ($query) => $query->where('aktif', true)),
+            ],
             'material_id'    => 'nullable|integer|exists:product_materials,id',
             'quantity'       => 'required|integer|min:1|max:999',
             'notes'          => ['nullable', 'string', 'max:500', NoHtml::longText()],
@@ -75,10 +82,19 @@ class OrderController extends Controller
             ], 422);
         }
 
-        $product = Product::where('is_active', true)->findOrFail($data['product_id']);
-        $color   = $product->colors()->with('categoryColor')->where('category_color_id', $data['color_id'])->first();
-        $size    = $product->sizes()->with('categorySize')->where('category_size_id', $data['size_id'])->first();
-        $mat     = isset($data['material_id']) ? $product->materials()->find($data['material_id']) : null;
+        $product   = Product::where('is_active', true)->findOrFail($data['product_id']);
+        $color     = $product->colors()->with('categoryColor')->where('category_color_id', $data['color_id'])->first();
+        $size      = $product->sizes()->with('categorySize')->where('category_size_id', $data['size_id'])->first();
+        $printSize = PrintSize::where('aktif', true)->find($data['print_size_id']);
+        $mat       = isset($data['material_id']) ? $product->materials()->find($data['material_id']) : null;
+
+        if (! $printSize) {
+            return response()->json([
+                'message'     => 'Ukuran sablon tidak valid atau tidak aktif.',
+                'errors'      => ['print_size_id' => ['Ukuran sablon tidak valid atau tidak aktif.']],
+                'error_codes' => (object) ['print_size_id' => ['exists']],
+            ], 422);
+        }
 
         if (! $color || ! $size || (isset($data['material_id']) && ! $mat)) {
             return response()->json([
@@ -90,7 +106,7 @@ class OrderController extends Controller
         $unitPrice = $product->base_price + $size->extra_price + ($mat->extra_price ?? 0);
         $designPath = $request->hasFile('design') ? $request->file('design')->store('designs', 'public') : null;
 
-        $order = DB::transaction(function () use ($user, $manual, $data, $product, $color, $size, $mat, $unitPrice, $designPath) {
+        $order = DB::transaction(function () use ($user, $manual, $data, $product, $color, $size, $printSize, $mat, $unitPrice, $designPath) {
             $prefix = 'GEC-'.now()->format('Ymd').'-';
             $next   = Order::where('code', 'like', $prefix.'%')->lockForUpdate()->count() + 1;
 
@@ -113,6 +129,8 @@ class OrderController extends Controller
                 'material_name' => $mat->name ?? null,
                 'color_name'    => $color->categoryColor?->nama ?? $color->name,
                 'size_label'    => $size->categorySize?->label ?? $size->label,
+                'print_size_id' => $printSize->id,
+                'ukuran_sablon' => $printSize->nama,
                 'quantity'      => $data['quantity'],
                 'unit_price'    => $unitPrice,
             ]);

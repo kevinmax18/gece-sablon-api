@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "GeCe Sablon API — Smoke Test (Gelombang 1)",
-    "description": "Koleksi smoke test otomatis untuk endpoint utama dan Gelombang 1 (sesi perangkat, hapus akun pelanggan, aturan nomor HP workshop). Seluruh akun dan token memakai placeholder variabel lingkungan.",
+    "name": "GeCe Sablon API — Smoke Test (Gelombang 2)",
+    "description": "Koleksi smoke test otomatis untuk endpoint utama, Gelombang 1 (sesi perangkat, hapus akun pelanggan, aturan nomor HP workshop), dan Gelombang 2 (ukuran sablon yang dikelola owner). Seluruh akun dan token memakai placeholder variabel lingkungan.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -358,6 +358,78 @@
           }
         },
         {
+          "name": "GET Print Sizes (Tanpa Token -> 401)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"] } }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/print-sizes"
+          }
+        },
+        {
+          "name": "GET Print Sizes (Customer — hanya aktif, urut)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Daftar ukuran sablon aktif tersedia', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an('array').and.not.empty;",
+                  "  body.data.forEach(item => pm.expect(item.aktif).to.eql(true));",
+                  "});",
+                  "if (body.data && body.data.length > 0) {",
+                  "  pm.environment.set('print_size_id', body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/print-sizes"
+          }
+        },
+        {
+          "name": "POST Order Tanpa print_size_id -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('error_codes.print_size_id berisi required', () => {",
+                  "  pm.expect(body.error_codes).to.have.property('print_size_id');",
+                  "  pm.expect(body.error_codes.print_size_id).to.include('required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": {{product_id}},\n  \"color_id\": {{color_id}},\n  \"size_id\": {{size_id}},\n  \"material_id\": {{material_id}},\n  \"quantity\": 1,\n  \"notes\": \"Smoke test tanpa ukuran sablon\"\n}"
+            },
+            "url": "{{base_url}}/api/orders"
+          }
+        },
+        {
           "name": "POST Order (Customer)",
           "event": [
             {
@@ -366,7 +438,11 @@
                 "exec": [
                   "pm.test('Status 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
-                  "pm.test('Status awal DITERIMA', () => pm.expect(body.data.status).to.eql('DITERIMA'));",
+                  "pm.test('Status awal DITERIMA & ukuran_sablon tersimpan', () => {",
+                  "  pm.expect(body.data.status).to.eql('DITERIMA');",
+                  "  pm.expect(body.data.items).to.be.an('array').and.not.empty;",
+                  "  pm.expect(body.data.items[0].ukuran_sablon).to.be.a('string').and.not.empty;",
+                  "});",
                   "pm.environment.set('order_id', body.data.id);"
                 ]
               }
@@ -381,7 +457,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_id\": {{product_id}},\n  \"color_id\": {{color_id}},\n  \"size_id\": {{size_id}},\n  \"material_id\": {{material_id}},\n  \"quantity\": 1,\n  \"notes\": \"Smoke test order\"\n}"
+              "raw": "{\n  \"product_id\": {{product_id}},\n  \"color_id\": {{color_id}},\n  \"size_id\": {{size_id}},\n  \"print_size_id\": {{print_size_id}},\n  \"material_id\": {{material_id}},\n  \"quantity\": 1,\n  \"notes\": \"Smoke test order\"\n}"
             },
             "url": "{{base_url}}/api/orders"
           }
@@ -550,6 +626,186 @@
               "raw": "{\n  \"password\": \"{{customer_password}}\"\n}"
             },
             "url": "{{base_url}}/api/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Ukuran Sablon (Gelombang 2)",
+      "item": [
+        {
+          "name": "GET Owner Print Sizes (Customer -> 403)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 403', () => pm.response.to.have.status(403));"] } }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/owner/print-sizes"
+          }
+        },
+        {
+          "name": "GET Owner Print Sizes (Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Array ukuran sablon tersedia', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": "{{base_url}}/api/owner/print-sizes"
+          }
+        },
+        {
+          "name": "POST Owner Print Size (Valid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Data ukuran sablon baru valid', () => {",
+                  "  pm.expect(body.data.nama).to.eql('Smoke Test Size');",
+                  "  pm.expect(body.data.aktif).to.eql(true);",
+                  "});",
+                  "pm.environment.set('smoke_print_size_id', body.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Smoke Test Size\",\n  \"keterangan\": \"Ukuran sementara smoke test\"\n}"
+            },
+            "url": "{{base_url}}/api/owner/print-sizes"
+          }
+        },
+        {
+          "name": "POST Owner Print Size (Duplikat beda huruf -> 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error pada nama', () => pm.expect(pm.response.json().errors).to.have.property('nama'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"smoke test size\"\n}"
+            },
+            "url": "{{base_url}}/api/owner/print-sizes"
+          }
+        },
+        {
+          "name": "PUT Owner Print Size (Ubah)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Nama berubah', () => pm.expect(pm.response.json().data.nama).to.eql('Smoke Size Updated'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Smoke Size Updated\",\n  \"aktif\": false\n}"
+            },
+            "url": "{{base_url}}/api/owner/print-sizes/{{smoke_print_size_id}}"
+          }
+        },
+        {
+          "name": "PUT Owner Print Sizes Reorder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [{{print_size_id}}, {{smoke_print_size_id}}]\n}"
+            },
+            "url": "{{base_url}}/api/owner/print-sizes/reorder"
+          }
+        },
+        {
+          "name": "DELETE Owner Print Size (Hapus data uji)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": "{{base_url}}/api/owner/print-sizes/{{smoke_print_size_id}}"
           }
         }
       ]

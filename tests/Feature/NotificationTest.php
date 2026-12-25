@@ -35,7 +35,7 @@ class NotificationTest extends TestCase
     private function createTestSchema(): void
     {
         foreach ([
-            'notifications', 'activity_logs', 'production_stages', 'order_items',
+            'notifications', 'activity_logs', 'production_stages', 'order_items', 'print_sizes',
             'orders', 'stock_items', 'product_sizes', 'product_colors', 'product_materials', 'products',
             'category_sizes', 'category_colors', 'categories', 'users',
         ] as $table) {
@@ -147,6 +147,9 @@ class NotificationTest extends TestCase
             $table->integer('unit_price');
         });
 
+        $printSizesMigration = require database_path('migrations/2026_12_26_000001_create_print_sizes_table.php');
+        $printSizesMigration->up();
+
         Schema::create('production_stages', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->constrained('orders')->cascadeOnDelete();
@@ -253,12 +256,13 @@ class NotificationTest extends TestCase
         Sanctum::actingAs($customer);
 
         $res = $this->postJson('/api/orders', [
-            'product_id'  => $product->id,
-            'material_id' => $material->id,
-            'color_id'    => $color->id,
-            'size_id'     => $size->id,
-            'quantity'    => 2,
-            'notes'       => 'Sablon depan',
+            'product_id'    => $product->id,
+            'material_id'   => $material->id,
+            'color_id'      => $color->id,
+            'size_id'       => $size->id,
+            'print_size_id' => 1,
+            'quantity'      => 2,
+            'notes'         => 'Sablon depan',
         ])->assertStatus(201);
 
         $orderId = $res->json('data.id');
